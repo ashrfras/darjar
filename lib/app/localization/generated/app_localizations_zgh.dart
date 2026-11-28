@@ -131,6 +131,15 @@ class AppLocalizationsZgh extends AppLocalizations {
       'ⵇⵇⴻⵏ ⵖⴻⵔ ⵍⴵⵉⵔⴰⵏ, ⴰⴼⴷ ⵉⵣⴻⵔⴼⴰⵏ ⵉⴷⵉⴳⴰⵏⴻⵏ ⵢⴻⵜⵜⵡⴰⵙⵏⴻⵏ, ⴹⴻⴼⴼⴻⵔ ⵜⵉⵎⵙⴰⵍ ⵏ ⵜⵏⴻⵣⴷⵓⵖⵜ ⵙ ⵜⴻⴼⵙⴻⵙ ⴷ ⵜⴱⴰⴹⵏⵉⵜ.';
 
   @override
+  String get onboardingCreateResidence => 'ⵙⵏⴼⵍⵓⵍ ⵜⴰⵣⴷⵓⵖⵜ ⵏⵏⴽ';
+
+  @override
+  String get onboardingJoinResidence => 'ⴽⵛⵎ ⵖⵔ ⵜⵣⴷⵓⵖⵜ ⵏⵏⴽ';
+
+  @override
+  String get onboardingOfferServices => 'ⵙⴽⵏ ⵜⵉⵙⵓⵖⴰⵍ ⵏⵏⴽ';
+
+  @override
   String get landingDarjarTitle => 'ⴷⴰⵔⵊⴰⵔ';
 
   @override
@@ -2565,8 +2574,12 @@ class AppLocalizationsZgh extends AppLocalizations {
   String get authChangePhone => 'ⴱⴻⴷⴷⴻⵍ ⵓⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ';
 
   @override
-  String get authPrivacyNotice =>
-      'ⵓⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏⵉⴽ ⵢⴻⵜⵜⵡⴰⵙⴻⵇⴷⴻⵛ ⵉ ⵓⵙⴻⴽⵛⴻⵎ ⴷ ⵓⵃⴰⵔⴻⴱ ⵏ ⵓⵎⵉⴹⴰⵏⵉⴽ ⵙ ⵍⵇⴰⵏⵓⵏ ⵏ ⵜⵖⴻⵍⵍⵉⵙⵜ.';
+  String authPrivacyNotice(String privacyPolicyLink) {
+    return 'ⵓⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏⵉⴽ ⵢⴻⵜⵜⵡⴰⵙⴻⵇⴷⴻⵛ ⵉ ⵓⵙⴻⴽⵛⴻⵎ ⴷ ⵓⵃⴰⵔⴻⴱ ⵏ ⵓⵎⵉⴹⴰⵏⵉⴽ ⵙ $privacyPolicyLink.';
+  }
+
+  @override
+  String get authPrivacyPolicyLink => 'ⵍⵇⴰⵏⵓⵏ ⵏ ⵜⵖⴻⵍⵍⵉⵙⵜ';
 
   @override
   String get authInvalidPhone => 'ⵙⵙⴻⴽⵛⴻⵎ ⵓⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵉⵡⴰⵜⴰⵏ.';

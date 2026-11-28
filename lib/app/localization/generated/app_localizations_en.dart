@@ -131,6 +131,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect with neighbors, discover trusted local services, and follow residence matters with ease and privacy.';
 
   @override
+  String get onboardingCreateResidence => 'Create your residence';
+
+  @override
+  String get onboardingJoinResidence => 'Join your residence';
+
+  @override
+  String get onboardingOfferServices => 'Offer your services';
+
+  @override
   String get landingDarjarTitle => 'DarJar';
 
   @override
@@ -2583,8 +2592,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authChangePhone => 'Change phone number';
 
   @override
-  String get authPrivacyNotice =>
-      'Your phone number is used to sign in and protect your account under the privacy policy.';
+  String authPrivacyNotice(String privacyPolicyLink) {
+    return 'Your phone number is used to sign in and protect your account under the $privacyPolicyLink.';
+  }
+
+  @override
+  String get authPrivacyPolicyLink => 'privacy policy';
 
   @override
   String get authInvalidPhone => 'Enter a valid phone number.';

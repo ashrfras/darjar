@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:darjar/app/localization/generated/app_localizations.dart';
+import 'package:darjar/app/routing/app_router.dart';
 import 'package:darjar/app/theme/app_colors.dart';
 import 'package:darjar/app/theme/app_spacing.dart';
 import 'package:darjar/core/utils/phone_number.dart';
@@ -13,6 +14,7 @@ import 'package:darjar/features/auth/data/auth_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 class PhoneAuthPage extends ConsumerStatefulWidget {
   const PhoneAuthPage({super.key});
@@ -229,13 +231,7 @@ class _PhoneAuthPageState extends ConsumerState<PhoneAuthPage> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.large),
-                  Text(
-                    localizations.authPrivacyNotice,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
-                  ),
+                  const _AuthPrivacyNotice(),
                 ],
               ),
             ),
@@ -414,6 +410,52 @@ class _PhoneAuthPageState extends ConsumerState<PhoneAuthPage> {
 }
 
 String _ltrIsolate(String value) => '\u2066$value\u2069';
+
+class _AuthPrivacyNotice extends StatelessWidget {
+  const _AuthPrivacyNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: AppColors.inkMuted,
+    );
+    const inlineLink = '\uFFFC';
+    final [beforeLink, afterLink] = localizations
+        .authPrivacyNotice(inlineLink)
+        .split(inlineLink);
+
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: beforeLink),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Semantics(
+              link: true,
+              child: InkWell(
+                onTap: () => context.push(AppRoutes.publicPrivacyPolicy),
+                child: Text(
+                  localizations.authPrivacyPolicyLink,
+                  textScaler: TextScaler.noScaling,
+                  style: style?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          TextSpan(text: afterLink),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: style,
+    );
+  }
+}
 
 class _AuthError extends StatelessWidget {
   const _AuthError({required this.message, this.details});

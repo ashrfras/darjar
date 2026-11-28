@@ -1672,6 +1672,40 @@ void main() {
       expect(isValidMoroccanMobileNumber('+212500000001'), isFalse);
     });
 
+    testWidgets('Arabic phone entry opens the public privacy policy', (
+      tester,
+    ) async {
+      await _pumpApp(
+        tester,
+        size: const Size(390, 844),
+        initialLocation: AppRoutes.auth,
+        authRepository: _FakeAuthRepository(signedIn: false),
+      );
+
+      expect(find.text('ابدأ برقم هاتفك'), findsOneWidget);
+      expect(
+        find.text('أدخل رقم هاتفك للدخول إلى حسابك أو إنشاء حساب جديد.'),
+        findsOneWidget,
+      );
+
+      final phoneField = find.byKey(const Key('auth-phone-field'));
+      await tester.enterText(phoneField, '0612345678');
+      final privacyLink = find.text('سياسة الخصوصية');
+      await tester.ensureVisible(privacyLink);
+      await tester.tap(privacyLink);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('public-privacy-page')), findsOneWidget);
+      expect(find.byKey(const Key('privacy-policy-content')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('public-legal-back-button')));
+      await tester.pumpAndSettle();
+      final field = tester.widget<EditableText>(
+        find.descendant(of: phoneField, matching: find.byType(EditableText)),
+      );
+      expect(field.controller.text, '0612345678');
+    });
+
     testWidgets('signed-out resident verifies a phone before residence setup', (
       tester,
     ) async {
@@ -2997,6 +3031,7 @@ void main() {
     expect(find.byKey(const Key('landing-learn-more-button')), findsOneWidget);
     expect(find.text('تعرّف أكثر'), findsOneWidget);
     expect(find.byKey(const Key('start-button')), findsNothing);
+    expect(find.byKey(const Key('onboarding-intro-items')), findsNothing);
     expect(find.byKey(const Key('landing-darjar-section')), findsOneWidget);
     expect(find.byKey(const Key('landing-finance-section')), findsOneWidget);
     expect(find.byKey(const Key('landing-community-section')), findsOneWidget);
@@ -3040,6 +3075,64 @@ void main() {
     expect(find.byKey(const Key('landing-darjar-section')), findsNothing);
     expect(find.byKey(const Key('landing-footer')), findsNothing);
   });
+
+  for (final (themeMode, size, textScale) in [
+    (ThemeMode.light, const Size(390, 844), 1.0),
+    (ThemeMode.dark, const Size(320, 568), 2.0),
+  ]) {
+    testWidgets('Arabic onboarding introduces three features in $themeMode', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: themeMode,
+          locale: const Locale('ar'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const [Locale('ar')],
+          home: const OnboardingPage(showWebLanding: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const Key('onboarding-intro-items'));
+      final start = find.byKey(const Key('start-button'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(row).top,
+        greaterThan(tester.getRect(start).bottom),
+      );
+
+      var previousX = tester.getRect(row).right;
+      for (final (label, icon) in [
+        ('أنشئ إقامتك', Icons.apartment_outlined),
+        ('انضمّ لإقامتك', Icons.people_outline_rounded),
+        ('اعرض خدماتك', Icons.handyman_outlined),
+      ]) {
+        final caption = find.descendant(of: row, matching: find.text(label));
+        final symbol = find.descendant(of: row, matching: find.byIcon(icon));
+        final center = tester.getCenter(symbol);
+        expect(center.dx, lessThan(previousX));
+        expect(center.dx, tester.getCenter(caption).dx);
+        expect(center.dy, tester.getRect(row).top + AppSpacing.large);
+        previousX = center.dx;
+
+        await tester.tap(caption);
+        await tester.pumpAndSettle();
+        expect(start, findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Web landing remains scrollable on compact browser widths', (
     tester,

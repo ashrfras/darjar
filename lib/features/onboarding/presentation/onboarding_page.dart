@@ -82,51 +82,41 @@ class _OnboardingHero extends StatelessWidget {
     return ResponsiveBuilder(
       builder: (context, sizeClass) {
         final expanded = sizeClass == WindowSizeClass.expanded;
+        final welcome = _WelcomeContent(
+          localizations,
+          actionLabel: actionLabel,
+          actionIcon: actionIcon,
+          onAction: onAction,
+        );
+        final content = expanded
+            ? Row(
+                children: [
+                  Expanded(child: welcome),
+                  const SizedBox(width: AppSpacing.xxxLarge),
+                  const Expanded(child: _OnboardingVisual()),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const _OnboardingVisual(compact: true),
+                  const SizedBox(height: AppSpacing.xxLarge),
+                  welcome,
+                ],
+              );
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1180),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.xLarge),
-              child: expanded
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: _WelcomeContent(
-                            localizations,
-                            actionLabel: actionLabel,
-                            actionIcon: actionIcon,
-                            onAction: onAction,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xxxLarge),
-                        const Expanded(child: _OnboardingVisual()),
-                      ],
-                    )
-                  : _compactHero(),
+              child: allowInternalScroll
+                  ? SingleChildScrollView(child: content)
+                  : content,
             ),
           ),
         );
       },
     );
-  }
-
-  Widget _compactHero() {
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _OnboardingVisual(compact: true),
-        const SizedBox(height: AppSpacing.xxLarge),
-        _WelcomeContent(
-          localizations,
-          actionLabel: actionLabel,
-          actionIcon: actionIcon,
-          onAction: onAction,
-        ),
-      ],
-    );
-    return allowInternalScroll
-        ? SingleChildScrollView(child: content)
-        : content;
   }
 }
 
@@ -190,6 +180,66 @@ class _WelcomeContent extends StatelessWidget {
           iconAtEnd: true,
           expanded: true,
           onPressed: onAction ?? () => context.go(AppRoutes.accountResolution),
+        ),
+        if (onAction == null) ...[
+          const SizedBox(height: AppSpacing.large),
+          Row(
+            key: const Key('onboarding-intro-items'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.small,
+            children: [
+              Expanded(
+                child: _IntroItem(
+                  icon: Icons.apartment_outlined,
+                  label: localizations.onboardingCreateResidence,
+                ),
+              ),
+              Expanded(
+                child: _IntroItem(
+                  icon: Icons.people_outline_rounded,
+                  label: localizations.onboardingJoinResidence,
+                ),
+              ),
+              Expanded(
+                child: _IntroItem(
+                  icon: Icons.handyman_outlined,
+                  label: localizations.onboardingOfferServices,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _IntroItem extends StatelessWidget {
+  const _IntroItem({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: AppSpacing.large,
+          backgroundColor: dark
+              ? colors.surfaceContainerHigh
+              : colors.primary.withValues(alpha: 0.10),
+          foregroundColor: colors.primary,
+          child: Icon(icon, size: 20),
+        ),
+        const SizedBox(height: AppSpacing.xSmall),
+        Text(
+          label,
+          style: theme.textTheme.labelLarge,
+          textAlign: TextAlign.center,
         ),
       ],
     );

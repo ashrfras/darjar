@@ -328,6 +328,24 @@ abstract class AppLocalizations {
   /// **'تابع أخبار إقامتك، واكتشف الخدمات المحلية، واطّلع على الشؤون المالية بكل وضوح وشفافية.'**
   String get onboardingDescription;
 
+  /// No description provided for @onboardingCreateResidence.
+  ///
+  /// In ar, this message translates to:
+  /// **'أنشئ إقامتك'**
+  String get onboardingCreateResidence;
+
+  /// No description provided for @onboardingJoinResidence.
+  ///
+  /// In ar, this message translates to:
+  /// **'انضمّ لإقامتك'**
+  String get onboardingJoinResidence;
+
+  /// No description provided for @onboardingOfferServices.
+  ///
+  /// In ar, this message translates to:
+  /// **'اعرض خدماتك'**
+  String get onboardingOfferServices;
+
   /// No description provided for @landingDarjarTitle.
   ///
   /// In ar, this message translates to:
@@ -4599,13 +4617,13 @@ abstract class AppLocalizations {
   /// No description provided for @authPhoneTitle.
   ///
   /// In ar, this message translates to:
-  /// **'سجّل الدخول برقم هاتفك'**
+  /// **'ابدأ برقم هاتفك'**
   String get authPhoneTitle;
 
   /// No description provided for @authPhoneDescription.
   ///
   /// In ar, this message translates to:
-  /// **'سنرسل إليك رمزاً قصيراً للتحقق من رقم الهاتف وحماية حسابك.'**
+  /// **'أدخل رقم هاتفك للدخول إلى حسابك أو إنشاء حساب جديد.'**
   String get authPhoneDescription;
 
   /// No description provided for @authPhoneHint.
@@ -4671,8 +4689,14 @@ abstract class AppLocalizations {
   /// No description provided for @authPrivacyNotice.
   ///
   /// In ar, this message translates to:
-  /// **'يُستخدم رقم هاتفك لتسجيل الدخول وحماية حسابك وفق سياسة الخصوصية.'**
-  String get authPrivacyNotice;
+  /// **'يُستخدم رقم هاتفك لتسجيل الدخول وحماية حسابك وفق {privacyPolicyLink}.'**
+  String authPrivacyNotice(String privacyPolicyLink);
+
+  /// No description provided for @authPrivacyPolicyLink.
+  ///
+  /// In ar, this message translates to:
+  /// **'سياسة الخصوصية'**
+  String get authPrivacyPolicyLink;
 
   /// No description provided for @authInvalidPhone.
   ///

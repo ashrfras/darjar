@@ -130,6 +130,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'تابع أخبار إقامتك، واكتشف الخدمات المحلية، واطّلع على الشؤون المالية بكل وضوح وشفافية.';
 
   @override
+  String get onboardingCreateResidence => 'أنشئ إقامتك';
+
+  @override
+  String get onboardingJoinResidence => 'انضمّ لإقامتك';
+
+  @override
+  String get onboardingOfferServices => 'اعرض خدماتك';
+
+  @override
   String get landingDarjarTitle => 'دارجار';
 
   @override
@@ -2487,11 +2496,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'تحقّق من معلومات الإقامة وقيمة الاشتراك.';
 
   @override
-  String get authPhoneTitle => 'سجّل الدخول برقم هاتفك';
+  String get authPhoneTitle => 'ابدأ برقم هاتفك';
 
   @override
   String get authPhoneDescription =>
-      'سنرسل إليك رمزاً قصيراً للتحقق من رقم الهاتف وحماية حسابك.';
+      'أدخل رقم هاتفك للدخول إلى حسابك أو إنشاء حساب جديد.';
 
   @override
   String get authPhoneHint => '0600000001';
@@ -2528,8 +2537,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authChangePhone => 'تغيير رقم الهاتف';
 
   @override
-  String get authPrivacyNotice =>
-      'يُستخدم رقم هاتفك لتسجيل الدخول وحماية حسابك وفق سياسة الخصوصية.';
+  String authPrivacyNotice(String privacyPolicyLink) {
+    return 'يُستخدم رقم هاتفك لتسجيل الدخول وحماية حسابك وفق $privacyPolicyLink.';
+  }
+
+  @override
+  String get authPrivacyPolicyLink => 'سياسة الخصوصية';
 
   @override
   String get authInvalidPhone => 'أدخل رقم هاتف صحيحاً.';
