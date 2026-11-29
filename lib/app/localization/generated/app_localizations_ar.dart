@@ -690,9 +690,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get editService => 'تعديل الخدمة';
 
   @override
-  String get editServiceDescription => 'حدّث معلومات الخدمة التي أضفتها.';
-
-  @override
   String get createServiceDescription =>
       'أضف معلومات مقدم الخدمة لتصبح متاحة لسكان الإقامات.';
 
@@ -2855,6 +2852,55 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get professionalPreview => 'معاينة في دليل الخدمات';
+
+  @override
+  String get professionalWorkspaceTitle => 'ملفي المهني';
+
+  @override
+  String get professionalWorkspaceDescription =>
+      'إدارة معلوماتك المهنية على دارجار';
+
+  @override
+  String get professionalShareCard => 'مشاركة بطاقتي';
+
+  @override
+  String get professionalReputation => 'سمعتي المهنية';
+
+  @override
+  String get professionalReviews => 'الآراء';
+
+  @override
+  String get professionalReputationEmpty =>
+      'شارك ملفك المهني مع زبائنك وشجّعهم على تقييم وتوصية خدمتك عبر دارجار.';
+
+  @override
+  String get professionalCardPreparing => 'جارٍ تجهيز البطاقة…';
+
+  @override
+  String get professionalCardShareFailed =>
+      'تعذّر مشاركة البطاقة المهنية. حاول مجددًا.';
+
+  @override
+  String get professionalCardServices => 'الخدمات';
+
+  @override
+  String get professionalCardFindMe => 'تجدني على دارجار';
+
+  @override
+  String get professionalCardDirectoryCaption => 'دليل المهنيين لخدمات إقامتك';
+
+  @override
+  String professionalCardRecommendationCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count توصية',
+      few: '$count توصيات',
+      two: 'توصيتان',
+      one: 'توصية واحدة',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get professionalSelfListed => 'أضافه المهني';

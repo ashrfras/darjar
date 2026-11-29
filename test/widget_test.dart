@@ -4645,6 +4645,66 @@ void main() {
       invitations: [],
     );
 
+    testWidgets('opens the shared professional profile after sign-in', (
+      tester,
+    ) async {
+      final auth = _FakeAuthRepository(signedIn: false);
+      final directory = _TestDirectoryRepository(ownerId: 'professional');
+      addTearDown(auth.dispose);
+      addTearDown(directory.dispose);
+      await _pumpApp(
+        tester,
+        size: const Size(390, 844),
+        initialLocation: null,
+        platformInitialLocation: AppRoutes.directoryProfileUrl(
+          listingId,
+        ).toString(),
+        authRepository: auth,
+        directoryRepository: directory,
+        residenceContext: const ResidenceContext(
+          residences: [],
+          activeResidenceId: null,
+        ),
+      );
+      expect(find.byKey(const Key('phone-auth-page')), findsOneWidget);
+      await auth.confirmVerificationCode('123456');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('directory-profile-page')), findsOneWidget);
+      expect(find.text(candidate.name), findsOneWidget);
+      expect(find.byKey(const Key('recommend-entry-button')), findsNothing);
+    });
+
+    testWidgets('professional reputation encourages sharing once', (
+      tester,
+    ) async {
+      final directory = _TestDirectoryRepository()
+        ..claimListing(listingId, 'test-user');
+      addTearDown(directory.dispose);
+      await _pumpApp(
+        tester,
+        size: const Size(390, 844),
+        initialLocation: AppRoutes.professional,
+        directoryRepository: directory,
+        residenceContext: const ResidenceContext(
+          residences: [],
+          activeResidenceId: null,
+          professionalServiceId: listingId,
+        ),
+      );
+      expect(find.text('ملفي المهني'), findsOneWidget);
+      expect(find.text('إدارة معلوماتك المهنية على دارجار'), findsOneWidget);
+      expect(find.text('سمعتي المهنية'), findsOneWidget);
+      expect(
+        find.text(
+          'شارك ملفك المهني مع زبائنك وشجّعهم على تقييم وتوصية خدمتك عبر دارجار.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('مشاركة بطاقتي'), findsOneWidget);
+      expect(find.text('آراء حديثة'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final hasResidence in [false, true]) {
       testWidgets(
         hasResidence
@@ -4846,6 +4906,8 @@ void main() {
         expect(claimedId, listingId);
         expect(directory.entries.single.createdBy, 'original-resident');
         expect(find.text('توصية سابقة محفوظة'), findsOneWidget);
+        expect(find.text('1  التوصيات', findRichText: true), findsOneWidget);
+        expect(find.text('1  الآراء', findRichText: true), findsOneWidget);
         await tester.tap(find.text('معاينة في دليل الخدمات'));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('directory-profile-page')), findsOneWidget);
@@ -4856,6 +4918,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('تعديل الخدمة'));
         await tester.pumpAndSettle();
+        expect(find.text('تعديل الخدمة'), findsOneWidget);
+        expect(find.text('حدّث معلومات الخدمة التي أضفتها.'), findsNothing);
         await tester.enterText(
           find.byKey(const Key('service-name-field')),
           'محمد للصيانة',

@@ -94,7 +94,19 @@ abstract final class AppRoutes {
   static const settings = '/settings';
   static const appActivityLog = '/settings/activity';
 
-  static String directoryProfile(String id) => '/directory/$id';
+  static String directoryProfile(String id) =>
+      '$directory/${Uri.encodeComponent(id)}';
+  static Uri directoryProfileUrl(String id) =>
+      Uri.parse('https://darjar.app${directoryProfile(id)}');
+
+  static bool isDirectoryProfile(Uri uri) {
+    final segments = uri.pathSegments;
+    return segments.length == 2 &&
+        segments.first == 'directory' &&
+        segments.last.isNotEmpty &&
+        segments.last != 'create';
+  }
+
   static String editService(String id) => '/directory/$id/edit';
   static String communityPost(String id) => '/community/post/$id';
   static String residenceInvitation(String code) => '/join/$code';
@@ -195,8 +207,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       if (user != null && isAuthRoute) {
+        final from = state.uri.queryParameters['from'];
         final destination =
-            normalizeInvitationLocation(state.uri.queryParameters['from']) ??
+            normalizeInvitationLocation(from) ??
+            _normalizeDirectoryProfileLocation(from) ??
             pendingInvitation.value;
         if (destination != null) {
           pendingInvitation.clear();
@@ -462,6 +476,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+String? _normalizeDirectoryProfileLocation(String? location) {
+  if (location == null) return null;
+  final normalizedLocation = normalizePlatformInitialLocation(location);
+  if (normalizedLocation == null) return null;
+  final uri = Uri.parse(normalizedLocation);
+  return AppRoutes.isDirectoryProfile(uri)
+      ? AppRoutes.directoryProfile(uri.pathSegments.last)
+      : null;
+}
 
 class _KeyboardDismissNavigatorObserver extends NavigatorObserver {
   void _dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();

@@ -91,8 +91,12 @@ class DarJarShell extends ConsumerWidget {
           ),
         ),
         data: (data) {
+          final isDirectoryProfile = AppRoutes.isDirectoryProfile(
+            Uri.parse(location),
+          );
           if (data.activeProfessionalId != null) {
-            if (location == AppRoutes.profile ||
+            if (isDirectoryProfile ||
+                location == AppRoutes.profile ||
                 location.startsWith('/profile/') ||
                 location == AppRoutes.settings ||
                 location == AppRoutes.appActivityLog) {
@@ -105,6 +109,9 @@ class DarJarShell extends ConsumerWidget {
           }
           final residence = data.activeResidence;
           if (residence == null) {
+            if (isDirectoryProfile) {
+              return Scaffold(body: SafeArea(child: child));
+            }
             return _ShellRedirect(AppRoutes.residenceSetup, source: location);
           }
           final deletion = residence.canManageApartmentsAndResidents

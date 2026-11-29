@@ -159,13 +159,13 @@ class _CreateServicePageState extends ConsumerState<CreateServicePage> {
                     fallbackLocation: fallback,
                   ),
                   const SizedBox(height: AppSpacing.xLarge),
-                  Text(
-                    editing
-                        ? localizations.editServiceDescription
-                        : localizations.createServiceDescription,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.large),
+                  if (!editing) ...[
+                    Text(
+                      localizations.createServiceDescription,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.large),
+                  ],
                 ],
                 DarJarCard(
                   child: Form(

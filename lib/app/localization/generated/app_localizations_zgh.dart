@@ -699,9 +699,6 @@ class AppLocalizationsZgh extends AppLocalizations {
   String get editService => 'ⴱⴻⴷⴷⴻⵍ ⴰⵙⴻⵇⴷⴻⵛ';
 
   @override
-  String get editServiceDescription => 'ⵙⵙⵏⴻⴼⵍⵉ ⵉⵙⴰⵍⴰⵏ ⵏ ⵓⵙⴻⵇⴷⴻⵛ ⵉ ⴷⵜⴻⵔⵏⵉⴹ.';
-
-  @override
   String get createServiceDescription =>
       'ⵔⵏⵓ ⵜⵉⴼⵢⴰⵔ ⵏ ⵓⵎⵙⴻⴼⵔⴰⴽ ⴰⴽⴽⴻⵏ ⵉⵄⴻⴳⴳⴰⵍⴻⵏ ⵏ ⵜⵏⴻⵣⴷⵓⵖⵜ ⴰⴷ ⴷⴰⴼⴻⵏ ⴰⵙⴻⵇⴷⴻⵛ.';
 
@@ -2886,6 +2883,54 @@ class AppLocalizationsZgh extends AppLocalizations {
 
   @override
   String get professionalPreview => 'ⵙⴽⵏ ⴳ ⵓⵎⵏⵉⵔ ⵏ ⵜⵉⵙⵓⵖⴰⵍ';
+
+  @override
+  String get professionalWorkspaceTitle => 'ⴰⴼⴰⵢⵍⵓ ⵉⵏⵓ ⵏ ⵜⵓⵡⵓⵔⵉ';
+
+  @override
+  String get professionalWorkspaceDescription =>
+      'ⵙⴻⵍⵃⵓ ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ ⵏ ⵜⵓⵡⵓⵔⵉ ⴳ ⴷⴰⵔⵊⴰⵔ';
+
+  @override
+  String get professionalShareCard => 'ⴱⴹⵓ ⵜⴰⴽⴰⵕⴹⴰ ⵉⵏⵓ';
+
+  @override
+  String get professionalReputation => 'ⴰⵙⵎⵓⵏ ⵉⵏⵓ ⵏ ⵜⵓⵡⵓⵔⵉ';
+
+  @override
+  String get professionalReviews => 'ⵉⵙⴽⵉⵔⵏ';
+
+  @override
+  String get professionalReputationEmpty =>
+      'ⴱⴹⵓ ⴰⴼⴰⵢⵍⵓ ⵏⵏⴽ ⵏ ⵜⵓⵡⵓⵔⵉ ⴰⴽⴷ ⵉⵎⵙⴰⵖⵏ ⵏⵏⴽ. ⵙⵙⵉⵔⵎ ⵜⵏ ⴰⴷ ⵙⴽⴰⵣⵍⵏ ⵓⵍⴰ ⵙⵙⵓⵎⵔⵏ ⵜⴰⵙⵓⵖⵍⵜ ⵏⵏⴽ ⴳ ⴷⴰⵔⵊⴰⵔ.';
+
+  @override
+  String get professionalCardPreparing => 'ⵉⵜⵜⵓⵙⵡⵓⵜⵜⵓ ⵜⴰⴽⴰⵕⴹⴰ…';
+
+  @override
+  String get professionalCardShareFailed =>
+      'ⵓⵔ ⵏⵣⴹⵉⵔ ⴰⴷ ⵏⴱⴹⵓ ⵜⴰⴽⴰⵕⴹⴰ ⵏ ⵜⵓⵡⵓⵔⵉ. ⴰⵔⵎ ⴷⴰⵖ.';
+
+  @override
+  String get professionalCardServices => 'ⵜⵉⵙⵓⵖⴰⵍ';
+
+  @override
+  String get professionalCardFindMe => 'ⴰⴼ ⵉⵢⵉ ⴳ ⴷⴰⵔⵊⴰⵔ';
+
+  @override
+  String get professionalCardDirectoryCaption =>
+      'ⴰⵎⵏⵉⵔ ⵏ ⵉⵎⵙⵏⴰⵢⵏ ⵉ ⵜⵉⵙⵓⵖⴰⵍ ⵏ ⵜⵏⵣⴷⵓⵖⵜ ⵏⵏⴽ';
+
+  @override
+  String professionalCardRecommendationCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ⵉⵙⵓⵎⴰⵔ',
+      one: '$count ⴰⵙⵓⵎⴰⵔ',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get professionalSelfListed => 'ⵢⵓⵔⴰ ⵜ ⵓⵎⵙⵏⴰⵢ';

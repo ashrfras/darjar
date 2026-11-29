@@ -1,9 +1,11 @@
 import 'package:darjar/app/localization/generated/app_localizations.dart';
 import 'package:darjar/app/routing/app_router.dart';
+import 'package:darjar/app/theme/app_colors.dart';
 import 'package:darjar/app/theme/app_spacing.dart';
 import 'package:darjar/core/widgets/darjar_badge.dart';
 import 'package:darjar/core/widgets/darjar_button.dart';
 import 'package:darjar/core/widgets/darjar_card.dart';
+import 'package:darjar/core/widgets/darjar_page_header.dart';
 import 'package:darjar/core/widgets/darjar_phone_number.dart';
 import 'package:darjar/features/auth/data/auth_repository.dart';
 import 'package:darjar/features/directory/data/directory_repository.dart';
@@ -12,12 +14,14 @@ import 'package:darjar/features/directory/data/service_categories_repository.dar
 import 'package:darjar/features/directory/presentation/create_service_page.dart';
 import 'package:darjar/features/directory/presentation/directory_entry_image.dart';
 import 'package:darjar/features/directory/presentation/directory_profile_page.dart';
+import 'package:darjar/features/directory/presentation/professional_share_card.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/presentation/moroccan_cities.dart';
 import 'package:darjar/features/shell/presentation/darjar_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
 enum ProfessionalWorkspaceView { manage, edit, preview }
 
@@ -130,17 +134,30 @@ class _WorkspaceContent extends ConsumerStatefulWidget {
 
 class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
   bool _updating = false;
+  bool _sharing = false;
 
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final l10n = AppLocalizations.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final language = Localizations.localeOf(context).languageCode;
-    final categories =
-        ref.watch(serviceCategoriesProvider).value ?? const <ServiceCategory>[];
-    final category = categories
-        .where((category) => category.id == entry.categoryId)
+    final categories = ref.watch(serviceCategoriesProvider);
+    final category = categories.value
+        ?.where((category) => category.id == entry.categoryId)
         .firstOrNull;
+    final specialty = category?.localizedLongName(language) ?? '';
+    final services = [
+      for (final service
+          in category?.subcategories ?? const <ServiceSubcategory>[])
+        if (entry.subcategoryIds.contains(service.id))
+          service.localizedName(language),
+    ];
+    final localizedCity = moroccanCityNameForLocale(
+      entry.city,
+      l10n.localeName,
+    );
+    final city = localizedCity.isEmpty ? entry.city : localizedCity;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.xLarge),
       child: Align(
@@ -150,25 +167,43 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              DarJarPageHeader(
+                title: l10n.professionalWorkspaceTitle,
+                description: l10n.professionalWorkspaceDescription,
+              ),
+              const SizedBox(height: AppSpacing.large),
               DarJarCard(
+                padding: const EdgeInsets.all(AppSpacing.large),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         DirectoryEntryImage(entry: entry, radius: 28),
-                        if (entry.isPaused)
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: DarJarBadge(
-                                label: l10n.professionalActivityPaused,
-                                tone: DarJarBadgeTone.warning,
-                              ),
-                            ),
-                          )
-                        else
-                          const Spacer(),
+                        const SizedBox(width: AppSpacing.medium),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(entry.name, style: textTheme.headlineSmall),
+                              if (specialty.isNotEmpty)
+                                Text(
+                                  specialty,
+                                  style: textTheme.titleMedium?.copyWith(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              if (entry.isPaused) ...[
+                                const SizedBox(height: AppSpacing.xSmall),
+                                DarJarBadge(
+                                  label: l10n.professionalActivityPaused,
+                                  tone: DarJarBadgeTone.warning,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                         PopupMenuButton<_ServiceAction>(
                           key: const Key('professional-service-options'),
                           tooltip: l10n.professionalServiceOptions,
@@ -209,28 +244,33 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.medium),
-                    Text(
-                      entry.name,
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    Wrap(
+                      spacing: AppSpacing.large,
+                      runSpacing: AppSpacing.xSmall,
+                      children: [
+                        if (city.isNotEmpty)
+                          _ProfileDetail(
+                            icon: Icons.location_on_outlined,
+                            child: Text(city, style: textTheme.bodyMedium),
+                          ),
+                        _ProfileDetail(
+                          icon: Icons.phone_outlined,
+                          child: DarJarPhoneNumber(entry.phone),
+                        ),
+                      ],
                     ),
-                    if (category != null)
-                      Text(category.localizedLongName(language)),
-                    Text(localizedMoroccanCityName(l10n, entry.city)),
-                    DarJarPhoneNumber(entry.phone),
                     if (entry.profession.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.medium),
-                      Text(entry.profession),
+                      Text(entry.profession, style: textTheme.bodyLarge),
                     ],
-                    if (category != null) ...[
-                      const SizedBox(height: AppSpacing.medium),
+                    if (services.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.small),
                       Wrap(
                         spacing: AppSpacing.small,
+                        runSpacing: AppSpacing.xSmall,
                         children: [
-                          for (final service in category.subcategories)
-                            if (entry.subcategoryIds.contains(service.id))
-                              Chip(
-                                label: Text(service.localizedName(language)),
-                              ),
+                          for (final service in services)
+                            Chip(label: Text(service)),
                         ],
                       ),
                     ],
@@ -246,36 +286,85 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
                               ? null
                               : () => context.push(AppRoutes.editProfessional),
                         ),
-                        DarJarButton(
-                          label: l10n.professionalPreview,
-                          icon: Icons.visibility_outlined,
-                          variant: DarJarButtonVariant.secondary,
-                          onPressed: _updating
-                              ? null
-                              : () =>
-                                    context.push(AppRoutes.previewProfessional),
+                        Builder(
+                          builder: (buttonContext) => DarJarButton(
+                            key: const Key('share-professional-card-button'),
+                            label: _sharing
+                                ? l10n.professionalCardPreparing
+                                : l10n.professionalShareCard,
+                            icon: Icons.share_outlined,
+                            variant: DarJarButtonVariant.secondary,
+                            onPressed:
+                                _updating ||
+                                    _sharing ||
+                                    entry.isPaused ||
+                                    categories.isLoading
+                                ? null
+                                : () => _shareCard(
+                                    buttonContext,
+                                    specialty: specialty,
+                                    city: city,
+                                    services: services,
+                                  ),
+                          ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.small),
+                    DarJarButton(
+                      label: l10n.professionalPreview,
+                      icon: Icons.visibility_outlined,
+                      variant: DarJarButtonVariant.tertiary,
+                      onPressed: _updating
+                          ? null
+                          : () => context.push(AppRoutes.previewProfessional),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: AppSpacing.large),
               DarJarCard(
+                padding: const EdgeInsets.all(AppSpacing.large),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.recentReviews,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      l10n.professionalReputation,
+                      style: textTheme.titleLarge,
                     ),
-                    const SizedBox(height: AppSpacing.small),
-                    Text(
-                      '${l10n.recommendations}  ${entry.recommendationCount}',
+                    const SizedBox(height: AppSpacing.medium),
+                    Wrap(
+                      spacing: AppSpacing.large,
+                      runSpacing: AppSpacing.small,
+                      children: [
+                        _ReputationMetric(
+                          icon: Icons.thumb_up_alt_outlined,
+                          label: l10n.recommendations,
+                          value: '${entry.recommendationCount}',
+                        ),
+                        _ReputationMetric(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          label: l10n.professionalReviews,
+                          value: '${entry.reviews.length}',
+                        ),
+                        if (entry.score > 0)
+                          _ReputationMetric(
+                            icon: Icons.star_border_rounded,
+                            label: l10n.recommendationScore,
+                            value: '${entry.score}',
+                          ),
+                      ],
                     ),
-                    if (entry.score > 0)
-                      Text('${l10n.recommendationScore}  ${entry.score}'),
-                    if (entry.reviews.isEmpty) Text(l10n.noReviewsYet),
+                    if (entry.recommendationCount == 0 ||
+                        entry.reviews.isEmpty) ...[
+                      const SizedBox(height: AppSpacing.medium),
+                      Text(
+                        entry.recommendationCount == 0
+                            ? l10n.professionalReputationEmpty
+                            : l10n.noReviewsYet,
+                        style: textTheme.bodyMedium,
+                      ),
+                    ],
                     for (final review in entry.reviews) ...[
                       const Divider(),
                       ListTile(
@@ -292,6 +381,52 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
         ),
       ),
     );
+  }
+
+  Future<void> _shareCard(
+    BuildContext buttonContext, {
+    required String specialty,
+    required String city,
+    required List<String> services,
+  }) async {
+    final entry = widget.entry;
+    if (_sharing || _updating || entry.isPaused) return;
+    final l10n = AppLocalizations.of(context);
+    final box = buttonContext.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    final url = AppRoutes.directoryProfileUrl(entry.id);
+    setState(() => _sharing = true);
+    try {
+      final png = await ProfessionalShareCard.render(
+        name: entry.name,
+        specialty: specialty.isEmpty ? entry.profession : specialty,
+        city: city,
+        categoryId: entry.categoryId,
+        services: services,
+        recommendationCount: entry.recommendationCount,
+        url: url,
+        locale: Localizations.localeOf(context),
+        direction: Directionality.of(context),
+      );
+      if (!mounted || widget.entry.id != entry.id || widget.entry.isPaused) {
+        return;
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(png, mimeType: 'image/png')],
+          fileNameOverrides: const ['بطاقة_مهنية.png'],
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.professionalCardShareFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   Future<void> _applyAction(_ServiceAction action) async {
@@ -393,5 +528,53 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> {
     } finally {
       if (mounted) setState(() => _updating = false);
     }
+  }
+}
+
+class _ProfileDetail extends StatelessWidget {
+  const _ProfileDetail({required this.icon, required this.child});
+
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: AppColors.inkMuted),
+        const SizedBox(width: AppSpacing.xSmall),
+        Flexible(child: child),
+      ],
+    );
+  }
+}
+
+class _ReputationMetric extends StatelessWidget {
+  const _ReputationMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _ProfileDetail(
+      icon: icon,
+      child: Text.rich(
+        TextSpan(
+          style: textTheme.bodyMedium,
+          children: [
+            TextSpan(text: value, style: textTheme.titleMedium),
+            TextSpan(text: '  $label'),
+          ],
+        ),
+      ),
+    );
   }
 }

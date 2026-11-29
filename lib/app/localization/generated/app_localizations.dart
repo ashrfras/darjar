@@ -1378,12 +1378,6 @@ abstract class AppLocalizations {
   /// **'تعديل الخدمة'**
   String get editService;
 
-  /// No description provided for @editServiceDescription.
-  ///
-  /// In ar, this message translates to:
-  /// **'حدّث معلومات الخدمة التي أضفتها.'**
-  String get editServiceDescription;
-
   /// No description provided for @createServiceDescription.
   ///
   /// In ar, this message translates to:
@@ -5231,6 +5225,78 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'معاينة في دليل الخدمات'**
   String get professionalPreview;
+
+  /// No description provided for @professionalWorkspaceTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملفي المهني'**
+  String get professionalWorkspaceTitle;
+
+  /// No description provided for @professionalWorkspaceDescription.
+  ///
+  /// In ar, this message translates to:
+  /// **'إدارة معلوماتك المهنية على دارجار'**
+  String get professionalWorkspaceDescription;
+
+  /// No description provided for @professionalShareCard.
+  ///
+  /// In ar, this message translates to:
+  /// **'مشاركة بطاقتي'**
+  String get professionalShareCard;
+
+  /// No description provided for @professionalReputation.
+  ///
+  /// In ar, this message translates to:
+  /// **'سمعتي المهنية'**
+  String get professionalReputation;
+
+  /// No description provided for @professionalReviews.
+  ///
+  /// In ar, this message translates to:
+  /// **'الآراء'**
+  String get professionalReviews;
+
+  /// No description provided for @professionalReputationEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'شارك ملفك المهني مع زبائنك وشجّعهم على تقييم وتوصية خدمتك عبر دارجار.'**
+  String get professionalReputationEmpty;
+
+  /// No description provided for @professionalCardPreparing.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ تجهيز البطاقة…'**
+  String get professionalCardPreparing;
+
+  /// No description provided for @professionalCardShareFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر مشاركة البطاقة المهنية. حاول مجددًا.'**
+  String get professionalCardShareFailed;
+
+  /// No description provided for @professionalCardServices.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخدمات'**
+  String get professionalCardServices;
+
+  /// No description provided for @professionalCardFindMe.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجدني على دارجار'**
+  String get professionalCardFindMe;
+
+  /// No description provided for @professionalCardDirectoryCaption.
+  ///
+  /// In ar, this message translates to:
+  /// **'دليل المهنيين لخدمات إقامتك'**
+  String get professionalCardDirectoryCaption;
+
+  /// No description provided for @professionalCardRecommendationCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, one{توصية واحدة} two{توصيتان} few{{count} توصيات} other{{count} توصية}}'**
+  String professionalCardRecommendationCount(int count);
 
   /// No description provided for @professionalSelfListed.
   ///

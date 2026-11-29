@@ -65,8 +65,12 @@ class DirectoryProfilePage extends ConsumerWidget {
         .toList();
     final compact = MediaQuery.sizeOf(context).width < 600;
     final currentUser = ref.watch(authRepositoryProvider).currentUser;
+    final residenceContext = ref.watch(residenceContextProvider).value;
     final canEdit = !isPreview && entry.canEdit(currentUser?.uid);
-    final canRecommend = !isPreview && !entry.isOwnedBy(currentUser?.uid);
+    final canRecommend =
+        !isPreview &&
+        residenceContext?.activeResidence != null &&
+        !entry.isOwnedBy(currentUser?.uid);
     return SingleChildScrollView(
       key: const Key('directory-profile-page'),
       padding: EdgeInsets.fromLTRB(
@@ -221,8 +225,11 @@ class DirectoryProfilePage extends ConsumerWidget {
                           tooltip: localizations.editService,
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.edit_outlined, size: 20),
-                          onPressed: () =>
-                              context.push(AppRoutes.editService(entry.id)),
+                          onPressed: () => context.push(
+                            residenceContext?.activeProfessionalId == entry.id
+                                ? AppRoutes.editProfessional
+                                : AppRoutes.editService(entry.id),
+                          ),
                         ),
                       ),
                   ],

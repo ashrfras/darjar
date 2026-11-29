@@ -697,10 +697,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editService => 'Edit service';
 
   @override
-  String get editServiceDescription =>
-      'Update the service information you added.';
-
-  @override
   String get createServiceDescription =>
       'Add the provider details so residence members can find the service.';
 
@@ -2912,6 +2908,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get professionalPreview => 'Preview in the directory';
+
+  @override
+  String get professionalWorkspaceTitle => 'My professional profile';
+
+  @override
+  String get professionalWorkspaceDescription =>
+      'Manage your professional information on DarJar';
+
+  @override
+  String get professionalShareCard => 'Share my card';
+
+  @override
+  String get professionalReputation => 'My professional reputation';
+
+  @override
+  String get professionalReviews => 'Reviews';
+
+  @override
+  String get professionalReputationEmpty =>
+      'Share your professional profile with your customers and encourage them to rate and recommend your service on DarJar.';
+
+  @override
+  String get professionalCardPreparing => 'Preparing card…';
+
+  @override
+  String get professionalCardShareFailed =>
+      'Could not share your professional card. Try again.';
+
+  @override
+  String get professionalCardServices => 'Services';
+
+  @override
+  String get professionalCardFindMe => 'Find me on DarJar';
+
+  @override
+  String get professionalCardDirectoryCaption =>
+      'The directory of professionals for your residence';
+
+  @override
+  String professionalCardRecommendationCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recommendations',
+      one: '$count recommendation',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get professionalSelfListed => 'Listed by the professional';
