@@ -14,10 +14,7 @@ String monthlyDuesLabel(MonthlyDuesStatus status, FinancialReportCopy copy) =>
       MonthlyDuesStatus.exempt => copy.t('معفى', 'Exempt'),
       MonthlyDuesStatus.notRecorded ||
       MonthlyDuesStatus.notStarted ||
-      MonthlyDuesStatus.future => copy.t(
-        'لاحق أو غير مسجل',
-        'Future or no record',
-      ),
+      MonthlyDuesStatus.future => copy.t('غير مسجل', 'Not recorded'),
     };
 
 Future<Uint8List> buildMonthlyDuesReportPdf({
