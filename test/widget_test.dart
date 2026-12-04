@@ -9270,6 +9270,10 @@ void main() {
     expect(firstUnpaidMonth, findsNothing);
     await tester.tap(find.text('بدء الاحتساب الآن'));
     await tester.pumpAndSettle();
+    expect(
+      find.text('سيبدأ احتساب الاستحقاقات من الشهر الحالي.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('نعم'));
     await tester.pumpAndSettle();
     expect(firstUnpaidMonth, findsOneWidget);
@@ -9350,76 +9354,83 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(startTracking);
     await tester.pumpAndSettle();
-    final trackingStartFromCurrentMonth = find.byKey(
-      const Key('start-tracking-no-previous-payment-field'),
-    );
     final startFromCurrentMonthHint = find.text(
-      'تجاهل مستحقات الأشهر السابقة وبدء الاحتساب من الشهر الحالي، إذا لم ترغب في ذلك فيرجى تحديد آخر شهر مؤدى.',
+      'سيبدأ احتساب الاستحقاقات من الشهر الحالي.',
     );
+    final pastUnpaidDues = find.byKey(
+      const Key('apartment-past-unpaid-dues-field'),
+    );
+    final firstUnpaidMonthQuestion = find.text('منذ أي شهر؟');
+    final confirmTracking = find.byKey(
+      const Key('confirm-start-apartment-dues-tracking'),
+    );
+    expect(find.text('هل توجد واجبات اشتراك سابقة غير مؤداة؟'), findsOneWidget);
+    expect(tester.widget<SegmentedButton<bool>>(pastUnpaidDues).selected, {
+      false,
+    });
+    expect(startFromCurrentMonthHint, findsOneWidget);
+    expect(firstUnpaidMonthQuestion, findsNothing);
+    expect(firstUnpaidMonth, findsNothing);
+
+    await tester.tap(
+      find.descendant(of: pastUnpaidDues, matching: find.text('نعم')),
+    );
+    await tester.pumpAndSettle();
+    expect(firstUnpaidMonthQuestion, findsOneWidget);
+    expect(firstUnpaidMonth, findsOneWidget);
     expect(
-      find.descendant(
-        of: trackingStartFromCurrentMonth,
-        matching: find.text('بدء احتساب الاشتراكات من الشهر الحالي'),
-      ),
+      find.text('تُحتسب الاستحقاقات من الشهر المختار إلى الشهر الحالي.'),
       findsOneWidget,
     );
-    expect(startFromCurrentMonthHint, findsOneWidget);
-    expect(
-      tester.getTopLeft(startFromCurrentMonthHint).dy,
-      greaterThanOrEqualTo(
-        tester.getBottomLeft(trackingStartFromCurrentMonth).dy,
-      ),
-    );
-    final trackingLastPaidMonth = find.byKey(
-      const Key('start-tracking-last-paid-month-field'),
-    );
-    expect(
-      tester.widget<CheckboxListTile>(trackingStartFromCurrentMonth).value,
-      isTrue,
-    );
-    expect(
-      find.text('سيُنشئ دارجار الأشهر غير المؤداة إلى غاية الشهر الحالي.'),
-      findsNothing,
-    );
-    final currentMonth = DateTime.now();
-    final currentMonthLabel = find.descendant(
-      of: trackingLastPaidMonth,
-      matching: find.text(
-        'آخر شهر مؤدى: ${DarJarDateFormat.yMMMM(currentMonth, 'ar')}',
-      ),
-    );
-    expect(currentMonthLabel, findsOneWidget);
-    await tester.tap(trackingLastPaidMonth);
+    tester.widget<FilledButton>(confirmTracking).onPressed!();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('month-year-picker-dialog')), findsOneWidget);
-    expect(find.byType(CalendarDatePicker), findsNothing);
-    final previousYear = currentMonth.year - 1;
+    final requiredMonthError = find.text('اختر أول شهر غير مؤدى.');
+    expect(requiredMonthError, findsOneWidget);
+
+    await tester.tap(firstUnpaidMonth);
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('month-year-picker-dialog'));
+    expect(
+      find.descendant(of: picker, matching: firstUnpaidMonthQuestion),
+      findsOneWidget,
+    );
+    final previousYear = DateTime.now().year - 1;
     tester
         .widget<DropdownButton<int>>(
           find.byKey(const Key('month-year-picker-year')),
         )
         .onChanged!(previousYear);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('month-year-picker-month-1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-month-year-picker')));
     await tester.pumpAndSettle();
-    expect(trackingLastPaidMonth, findsOneWidget);
-    expect(currentMonthLabel, findsNothing);
-    expect(
-      tester.widget<CheckboxListTile>(trackingStartFromCurrentMonth).value,
-      isFalse,
+    final chosenMonthLabel = find.descendant(
+      of: firstUnpaidMonth,
+      matching: find.text(DarJarDateFormat.yMMMM(DateTime(previousYear), 'ar')),
     );
-    await tester.tap(trackingStartFromCurrentMonth);
+    expect(chosenMonthLabel, findsOneWidget);
+    expect(requiredMonthError, findsNothing);
+
+    await tester.tap(
+      find.descendant(of: pastUnpaidDues, matching: find.text('لا')),
+    );
     await tester.pumpAndSettle();
-    expect(currentMonthLabel, findsOneWidget);
-    expect(
-      tester.widget<CheckboxListTile>(trackingStartFromCurrentMonth).value,
-      isTrue,
+    expect(startFromCurrentMonthHint, findsOneWidget);
+    expect(firstUnpaidMonth, findsNothing);
+    await tester.tap(
+      find.descendant(of: pastUnpaidDues, matching: find.text('نعم')),
     );
-    final confirmTracking = find.byKey(
-      const Key('confirm-start-apartment-dues-tracking'),
-    );
+    await tester.pumpAndSettle();
+    expect(chosenMonthLabel, findsOneWidget);
+
     tester.widget<FilledButton>(confirmTracking).onPressed!();
     await tester.pumpAndSettle();
+    final startedApartment = repository.data.apartments.singleWhere(
+      (apartment) => apartment.id == 'apartment-ground-floor-3',
+    );
+    expect(startedApartment.duesTrackingStartPeriodKey, '$previousYear-01');
+    expect(startedApartment.openingPaidThroughPeriodKey, isEmpty);
     expect(find.text('الاحتساب مفعّل'), findsNothing);
 
     await tester.ensureVisible(addedApartment);
@@ -10883,7 +10894,7 @@ class _FakeResidenceMembersRepository implements ResidenceMembersRepository {
   Future<void> startApartmentDuesTracking({
     required String residenceId,
     required ResidenceApartment apartment,
-    required String? openingPaidThroughPeriodKey,
+    required String? firstUnpaidPeriodKey,
     required String currentPeriodKey,
     required int defaultAmount,
   }) async {
@@ -10911,9 +10922,8 @@ class _FakeResidenceMembersRepository implements ResidenceMembersRepository {
                               createdAt: item.createdAt,
                               duesTrackingStatus:
                                   ResidenceDuesTrackingStatus.active,
-                              duesTrackingStartPeriodKey: currentPeriodKey,
-                              openingPaidThroughPeriodKey:
-                                  openingPaidThroughPeriodKey ?? '',
+                              duesTrackingStartPeriodKey:
+                                  firstUnpaidPeriodKey ?? currentPeriodKey,
                             )
                           : item,
                   ],

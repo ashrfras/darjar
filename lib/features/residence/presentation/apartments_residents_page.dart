@@ -424,7 +424,7 @@ class _ApartmentsResidentsPageState
           .read(residenceMembersProvider.notifier)
           .startApartmentDuesTracking(
             apartment: apartment,
-            openingPaidThroughPeriodKey: result.periodKey,
+            firstUnpaidPeriodKey: result.firstUnpaidPeriodKey,
           );
       if (mounted) _showSavedMessage(copy.duesTrackingStarted);
     } on ResidenceMembersFailure {
@@ -800,9 +800,9 @@ class _NewApartment {
 }
 
 class _OpeningDuesSelection {
-  const _OpeningDuesSelection(this.periodKey);
+  const _OpeningDuesSelection(this.firstUnpaidPeriodKey);
 
-  final String? periodKey;
+  final String? firstUnpaidPeriodKey;
 }
 
 class _NewResident {
@@ -1179,62 +1179,24 @@ class _AddApartmentSheetState extends State<_AddApartmentSheet> {
               ),
               if (_trackingStatus == ResidenceDuesTrackingStatus.active) ...[
                 const SizedBox(height: AppSpacing.large),
-                Text(
-                  widget.copy.pastUnpaidDuesQuestion,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.small),
-                SegmentedButton<bool>(
-                  key: const Key('apartment-past-unpaid-dues-field'),
-                  segments: [
-                    ButtonSegment(value: false, label: Text(widget.copy.no)),
-                    ButtonSegment(value: true, label: Text(widget.copy.yes)),
-                  ],
-                  selected: {_hasPastUnpaidDues},
-                  onSelectionChanged: (selection) {
+                _ApartmentOpeningDuesFields(
+                  copy: widget.copy,
+                  hasPastUnpaidDues: _hasPastUnpaidDues,
+                  firstUnpaidMonth: _firstUnpaidMonth,
+                  showFirstUnpaidMonthError: _showFirstUnpaidMonthError,
+                  onHasPastUnpaidDuesChanged: (value) {
                     setState(() {
-                      _hasPastUnpaidDues = selection.first;
+                      _hasPastUnpaidDues = value;
+                      _showFirstUnpaidMonthError = false;
+                    });
+                  },
+                  onFirstUnpaidMonthChanged: (month) {
+                    setState(() {
+                      _firstUnpaidMonth = month;
                       _showFirstUnpaidMonthError = false;
                     });
                   },
                 ),
-                const SizedBox(height: AppSpacing.small),
-                Text(
-                  _hasPastUnpaidDues
-                      ? widget.copy.pastUnpaidDuesHint
-                      : widget.copy.currentMonthDuesHint,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
-                ),
-                if (_hasPastUnpaidDues) ...[
-                  const SizedBox(height: AppSpacing.medium),
-                  Text(
-                    widget.copy.firstUnpaidMonth,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.small),
-                  OutlinedButton.icon(
-                    key: const Key('apartment-first-unpaid-month-field'),
-                    onPressed: _selectFirstUnpaidMonth,
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    label: Text(
-                      _firstUnpaidMonth == null
-                          ? widget.copy.chooseMonth
-                          : DarJarDateFormat.yMMMM(
-                              _firstUnpaidMonth!,
-                              widget.copy.arabic ? 'ar' : 'en',
-                            ),
-                    ),
-                  ),
-                  if (_showFirstUnpaidMonthError)
-                    Text(
-                      widget.copy.firstUnpaidMonthRequired,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                ],
               ] else ...[
                 const SizedBox(height: AppSpacing.small),
                 Text(
@@ -1271,24 +1233,6 @@ class _AddApartmentSheetState extends State<_AddApartmentSheet> {
         ),
       ),
     );
-  }
-
-  Future<void> _selectFirstUnpaidMonth() async {
-    final now = DateTime.now();
-    final selected = await _showMonthYearPicker(
-      context: context,
-      initialDate: _firstUnpaidMonth ?? now,
-      firstDate: DateTime(now.year - 5),
-      lastDate: now,
-      copy: widget.copy,
-      title: widget.copy.firstUnpaidMonth,
-    );
-    if (selected != null && mounted) {
-      setState(() {
-        _firstUnpaidMonth = selected;
-        _showFirstUnpaidMonthError = false;
-      });
-    }
   }
 
   void _confirmApartmentDetails() {
@@ -1360,8 +1304,9 @@ class _StartDuesTrackingSheet extends StatefulWidget {
 }
 
 class _StartDuesTrackingSheetState extends State<_StartDuesTrackingSheet> {
-  bool _startFromCurrentMonth = true;
-  DateTime _paidThrough = DateTime.now();
+  bool _hasPastUnpaidDues = false;
+  bool _showFirstUnpaidMonthError = false;
+  DateTime? _firstUnpaidMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -1395,44 +1340,28 @@ class _StartDuesTrackingSheetState extends State<_StartDuesTrackingSheet> {
               ],
             ),
             const SizedBox(height: AppSpacing.medium),
-            CheckboxListTile(
-              key: const Key('start-tracking-no-previous-payment-field'),
-              contentPadding: EdgeInsets.zero,
-              value: _startFromCurrentMonth,
-              title: Text(widget.copy.startDuesFromCurrentMonth),
-              controlAffinity: ListTileControlAffinity.leading,
-              onChanged: (value) {
+            _ApartmentOpeningDuesFields(
+              copy: widget.copy,
+              hasPastUnpaidDues: _hasPastUnpaidDues,
+              firstUnpaidMonth: _firstUnpaidMonth,
+              showFirstUnpaidMonthError: _showFirstUnpaidMonthError,
+              onHasPastUnpaidDuesChanged: (value) {
                 setState(() {
-                  _startFromCurrentMonth = value == true;
-                  if (_startFromCurrentMonth) _paidThrough = DateTime.now();
+                  _hasPastUnpaidDues = value;
+                  _showFirstUnpaidMonthError = false;
                 });
               },
-            ),
-            Text(
-              widget.copy.startDuesFromCurrentMonthHint,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
-            ),
-            const SizedBox(height: AppSpacing.large),
-            OutlinedButton.icon(
-              key: const Key('start-tracking-last-paid-month-field'),
-              onPressed: _selectPaidThroughMonth,
-              icon: const Icon(Icons.calendar_month_outlined),
-              label: Text(
-                '${widget.copy.lastPaidMonth}: '
-                '${DarJarDateFormat.yMMMM(_paidThrough, widget.copy.arabic ? 'ar' : 'en')}',
-              ),
+              onFirstUnpaidMonthChanged: (month) {
+                setState(() {
+                  _firstUnpaidMonth = month;
+                  _showFirstUnpaidMonthError = false;
+                });
+              },
             ),
             const SizedBox(height: AppSpacing.xLarge),
             FilledButton.icon(
               key: const Key('confirm-start-apartment-dues-tracking'),
-              onPressed: () => Navigator.pop(
-                context,
-                _OpeningDuesSelection(
-                  _startFromCurrentMonth ? null : _periodKey(_paidThrough),
-                ),
-              ),
+              onPressed: _submit,
               icon: const Icon(Icons.play_arrow_rounded),
               label: Text(widget.copy.startTracking),
             ),
@@ -1442,41 +1371,115 @@ class _StartDuesTrackingSheetState extends State<_StartDuesTrackingSheet> {
     );
   }
 
-  Future<void> _selectPaidThroughMonth() async {
-    final selected = await _showMonthYearPicker(
-      context: context,
-      initialDate: _paidThrough,
-      firstDate: DateTime(DateTime.now().year - 5),
-      lastDate: DateTime.now(),
-      copy: widget.copy,
-    );
-    if (selected != null && mounted) {
-      setState(() {
-        _paidThrough = DateTime(selected.year, selected.month);
-        _startFromCurrentMonth = false;
-      });
+  void _submit() {
+    final firstUnpaidMonth = _firstUnpaidMonth;
+    if (_hasPastUnpaidDues && firstUnpaidMonth == null) {
+      setState(() => _showFirstUnpaidMonthError = true);
+      return;
     }
+    Navigator.pop(
+      context,
+      _OpeningDuesSelection(
+        _hasPastUnpaidDues ? _periodKey(firstUnpaidMonth!) : null,
+      ),
+    );
   }
 }
 
-Future<DateTime?> _showMonthYearPicker({
-  required BuildContext context,
-  required DateTime initialDate,
-  required DateTime firstDate,
-  required DateTime lastDate,
-  required _Copy copy,
-  String? title,
-}) {
-  return showDialog<DateTime>(
-    context: context,
-    builder: (context) => _MonthYearPickerDialog(
-      initialDate: initialDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
-      copy: copy,
-      title: title ?? copy.lastPaidMonth,
-    ),
-  );
+class _ApartmentOpeningDuesFields extends StatelessWidget {
+  const _ApartmentOpeningDuesFields({
+    required this.copy,
+    required this.hasPastUnpaidDues,
+    required this.firstUnpaidMonth,
+    required this.showFirstUnpaidMonthError,
+    required this.onHasPastUnpaidDuesChanged,
+    required this.onFirstUnpaidMonthChanged,
+  });
+
+  final _Copy copy;
+  final bool hasPastUnpaidDues;
+  final DateTime? firstUnpaidMonth;
+  final bool showFirstUnpaidMonthError;
+  final ValueChanged<bool> onHasPastUnpaidDuesChanged;
+  final ValueChanged<DateTime> onFirstUnpaidMonthChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          copy.pastUnpaidDuesQuestion,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        const SizedBox(height: AppSpacing.small),
+        SegmentedButton<bool>(
+          key: const Key('apartment-past-unpaid-dues-field'),
+          segments: [
+            ButtonSegment(value: false, label: Text(copy.no)),
+            ButtonSegment(value: true, label: Text(copy.yes)),
+          ],
+          selected: {hasPastUnpaidDues},
+          onSelectionChanged: (selection) =>
+              onHasPastUnpaidDuesChanged(selection.first),
+        ),
+        const SizedBox(height: AppSpacing.small),
+        Text(
+          hasPastUnpaidDues
+              ? copy.pastUnpaidDuesHint
+              : copy.currentMonthDuesHint,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
+        ),
+        if (hasPastUnpaidDues) ...[
+          const SizedBox(height: AppSpacing.medium),
+          Text(
+            copy.firstUnpaidMonth,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: AppSpacing.small),
+          OutlinedButton.icon(
+            key: const Key('apartment-first-unpaid-month-field'),
+            onPressed: () => _selectFirstUnpaidMonth(context),
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: Text(
+              firstUnpaidMonth == null
+                  ? copy.chooseMonth
+                  : DarJarDateFormat.yMMMM(
+                      firstUnpaidMonth!,
+                      copy.arabic ? 'ar' : 'en',
+                    ),
+            ),
+          ),
+          if (showFirstUnpaidMonthError)
+            Text(
+              copy.firstUnpaidMonthRequired,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _selectFirstUnpaidMonth(BuildContext context) async {
+    final now = DateTime.now();
+    final selected = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => _MonthYearPickerDialog(
+        initialDate: firstUnpaidMonth ?? now,
+        firstDate: DateTime(now.year - 5),
+        lastDate: now,
+        copy: copy,
+        title: copy.firstUnpaidMonth,
+      ),
+    );
+    if (selected != null && context.mounted) {
+      onFirstUnpaidMonthChanged(selected);
+    }
+  }
 }
 
 class _MonthYearPickerDialog extends StatefulWidget {
@@ -3066,7 +3069,6 @@ class _Copy {
   String get trackingLaterHint => arabic
       ? 'لن تُنشأ استحقاقات لهذه الشقة حتى يتم تفعيلها يدويا.'
       : 'No dues will be created for this apartment until dues calculation is enabled manually.';
-  String get lastPaidMonth => arabic ? 'آخر شهر مؤدى' : 'Last paid month';
   String get pastUnpaidDuesQuestion => arabic
       ? 'هل توجد واجبات اشتراك سابقة غير مؤداة؟'
       : 'Are there unpaid dues from previous months?';
@@ -3083,12 +3085,6 @@ class _Copy {
   String get pastUnpaidDuesHint => arabic
       ? 'تُحتسب الاستحقاقات من الشهر المختار إلى الشهر الحالي.'
       : 'Dues start from the selected month and include the current month.';
-  String get startDuesFromCurrentMonth => arabic
-      ? 'بدء احتساب الاشتراكات من الشهر الحالي'
-      : 'Start counting dues from the current month';
-  String get startDuesFromCurrentMonthHint => arabic
-      ? 'تجاهل مستحقات الأشهر السابقة وبدء الاحتساب من الشهر الحالي، إذا لم ترغب في ذلك فيرجى تحديد آخر شهر مؤدى.'
-      : 'Skip dues for previous months and start counting from the current month. Otherwise, select the last paid month.';
   String get startTracking =>
       arabic ? 'بدء الاحتساب' : 'Start calculating dues';
   String get duesTrackingStarted => arabic

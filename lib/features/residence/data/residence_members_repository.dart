@@ -211,7 +211,7 @@ abstract interface class ResidenceMembersRepository {
   Future<void> startApartmentDuesTracking({
     required String residenceId,
     required ResidenceApartment apartment,
-    required String? openingPaidThroughPeriodKey,
+    required String? firstUnpaidPeriodKey,
     required String currentPeriodKey,
     required int defaultAmount,
   });
@@ -562,7 +562,7 @@ class FirestoreResidenceMembersRepository
   Future<void> startApartmentDuesTracking({
     required String residenceId,
     required ResidenceApartment apartment,
-    required String? openingPaidThroughPeriodKey,
+    required String? firstUnpaidPeriodKey,
     required String currentPeriodKey,
     required int defaultAmount,
   }) async {
@@ -576,31 +576,40 @@ class FirestoreResidenceMembersRepository
         .doc(apartment.floorId)
         .collection('apartments')
         .doc(apartment.id);
-    final batch = _firestore.batch();
-    final trackingStartPeriodKey = _openingTrackingStartPeriodKey(
-      openingPaidThroughPeriodKey: openingPaidThroughPeriodKey,
-      currentPeriodKey: currentPeriodKey,
-    );
-    batch.update(apartmentReference, {
-      'duesTrackingStatus': ResidenceDuesTrackingStatus.active.name,
-      'duesTrackingStartPeriodKey': trackingStartPeriodKey,
-      'openingPaidThroughPeriodKey': openingPaidThroughPeriodKey ?? '',
-      'duesTrackingStartedAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    _writeOpeningDues(
-      writeDue: batch.set,
-      residenceId: residenceId,
-      apartmentId: apartment.id,
-      apartmentNumber: apartment.number,
-      startPeriodKey: trackingStartPeriodKey,
-      currentPeriodKey: currentPeriodKey,
-      defaultAmount: defaultAmount,
-      markCurrentPeriodPaid:
-          openingPaidThroughPeriodKey != null &&
-          openingPaidThroughPeriodKey.compareTo(currentPeriodKey) >= 0,
-    );
-    await batch.commit();
+    final trackingStartPeriodKey = firstUnpaidPeriodKey ?? currentPeriodKey;
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final document = await transaction.get(apartmentReference);
+        final data = document.data();
+        if (data == null) {
+          throw const ResidenceMembersFailure('apartment-not-found');
+        }
+        if (_duesTrackingStatusFromValue(
+              data['duesTrackingStatus'] as String?,
+            ) ==
+            ResidenceDuesTrackingStatus.active) {
+          return;
+        }
+        transaction.update(apartmentReference, {
+          'duesTrackingStatus': ResidenceDuesTrackingStatus.active.name,
+          'duesTrackingStartPeriodKey': trackingStartPeriodKey,
+          'openingPaidThroughPeriodKey': '',
+          'duesTrackingStartedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        _writeOpeningDues(
+          writeDue: transaction.set,
+          residenceId: residenceId,
+          apartmentId: apartment.id,
+          apartmentNumber: apartment.number,
+          startPeriodKey: trackingStartPeriodKey,
+          currentPeriodKey: currentPeriodKey,
+          defaultAmount: defaultAmount,
+        );
+      });
+    } on FirebaseException catch (error) {
+      throw ResidenceMembersFailure(error.code, error.message);
+    }
   }
 
   @override
@@ -654,7 +663,6 @@ class FirestoreResidenceMembersRepository
     required String startPeriodKey,
     required String currentPeriodKey,
     required int defaultAmount,
-    bool markCurrentPeriodPaid = false,
   }) {
     final dues = _firestore
         .collection('residences')
@@ -664,14 +672,13 @@ class FirestoreResidenceMembersRepository
       startPeriodKey,
       currentPeriodKey,
     )) {
-      final paid = markCurrentPeriodPaid && periodKey == currentPeriodKey;
       writeDue(dues.doc('${periodKey}_$apartmentId'), {
         'apartmentId': apartmentId,
         'apartmentNumber': apartmentNumber,
         'periodKey': periodKey,
         'amountDue': defaultAmount,
-        'amountPaid': paid ? defaultAmount : 0,
-        'status': paid || defaultAmount == 0 ? 'paid' : 'unpaid',
+        'amountPaid': 0,
+        'status': defaultAmount == 0 ? 'paid' : 'unpaid',
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -941,7 +948,7 @@ class ResidenceMembersController extends AsyncNotifier<ResidenceMembersData> {
 
   Future<void> startApartmentDuesTracking({
     required ResidenceApartment apartment,
-    required String? openingPaidThroughPeriodKey,
+    required String? firstUnpaidPeriodKey,
   }) async {
     final settings = await ref.read(residenceSettingsProvider.future);
     await ref
@@ -949,7 +956,7 @@ class ResidenceMembersController extends AsyncNotifier<ResidenceMembersData> {
         .startApartmentDuesTracking(
           residenceId: _requiredResidenceId(),
           apartment: apartment,
-          openingPaidThroughPeriodKey: openingPaidThroughPeriodKey,
+          firstUnpaidPeriodKey: firstUnpaidPeriodKey,
           currentPeriodKey: _periodKey(DateTime.now()),
           defaultAmount: settings.defaultSubscriptionAmount,
         );
@@ -1068,18 +1075,6 @@ ResidenceDuesTrackingStatus _duesTrackingStatusFromValue(String? value) {
   return value == ResidenceDuesTrackingStatus.notStarted.name
       ? ResidenceDuesTrackingStatus.notStarted
       : ResidenceDuesTrackingStatus.active;
-}
-
-String _openingTrackingStartPeriodKey({
-  required String? openingPaidThroughPeriodKey,
-  required String currentPeriodKey,
-}) {
-  if (openingPaidThroughPeriodKey == null ||
-      openingPaidThroughPeriodKey.compareTo(currentPeriodKey) >= 0) {
-    return currentPeriodKey;
-  }
-  final paidThrough = _periodDate(openingPaidThroughPeriodKey);
-  return _periodKey(DateTime(paidThrough.year, paidThrough.month + 1));
 }
 
 Iterable<String> _periodKeysThrough(String startKey, String endKey) sync* {
