@@ -8,6 +8,7 @@ import 'package:darjar/core/images/storage_image_provider.dart';
 import 'package:darjar/core/widgets/darjar_button.dart';
 import 'package:darjar/core/widgets/darjar_card.dart';
 import 'package:darjar/core/widgets/darjar_page_header.dart';
+import 'package:darjar/core/widgets/darjar_sticky_save_bar.dart';
 import 'package:darjar/core/widgets/darjar_text_field.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/data/residence_members_repository.dart';
@@ -214,7 +215,9 @@ class _ResidenceSettingsFormState
             start: 0,
             end: 0,
             bottom: 0,
-            child: _StickySaveBar(
+            child: DarJarStickySaveBar(
+              key: const Key('sticky-save-bar'),
+              buttonKey: const Key('save-residence-settings-button'),
               onSave: _isDirty && !_isSaving ? () => _save() : null,
             ),
           ),
@@ -1157,50 +1160,6 @@ class _SubscriptionSection extends StatelessWidget {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StickySaveBar extends StatelessWidget {
-  const _StickySaveBar({required this.onSave});
-
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context);
-    final compact = MediaQuery.sizeOf(context).width < 600;
-    return Material(
-      key: const Key('sticky-save-bar'),
-      color: AppColors.surface,
-      elevation: 10,
-      shadowColor: AppColors.ink.withValues(alpha: 0.14),
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : AppSpacing.xLarge,
-          vertical: AppSpacing.medium,
-        ),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.outline)),
-        ),
-        child: Align(
-          alignment: AlignmentDirectional.center,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: DarJarButton(
-                key: const Key('save-residence-settings-button'),
-                label: localizations.saveChanges,
-                icon: Icons.check_rounded,
-                expanded: compact,
-                onPressed: onSave,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

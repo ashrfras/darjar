@@ -23,6 +23,7 @@ import 'package:darjar/core/widgets/darjar_image_avatar.dart';
 import 'package:darjar/features/account/data/account_onboarding_repository.dart';
 import 'package:darjar/features/activity_log/data/activity_log_repository.dart';
 import 'package:darjar/features/auth/data/auth_repository.dart';
+import 'package:darjar/features/assemblies/data/general_assembly_repository.dart';
 import 'package:darjar/features/community/data/community_repository.dart';
 import 'package:darjar/features/community/data/feed_repository.dart';
 import 'package:darjar/features/community/domain/feed_item.dart';
@@ -8029,6 +8030,7 @@ void main() {
       'manage-dues-link',
       'manage-finances-link',
       'manage-reports-link',
+      'manage-general-assemblies-link',
       'manage-documents-link',
     ]) {
       final tile = managementTile(link);
@@ -8259,7 +8261,7 @@ void main() {
       of: find.byKey(const Key('residence-management-section')),
       matching: find.byIcon(Icons.chevron_left_rounded),
     );
-    expect(chevrons, findsNWidgets(6));
+    expect(chevrons, findsNWidgets(7));
     for (final icon in tester.widgetList<Icon>(chevrons)) {
       expect(icon.textDirection, TextDirection.ltr);
     }
@@ -8271,6 +8273,7 @@ void main() {
       (link: 'manage-finances-link', page: 'finance-management-page'),
       (link: 'manage-reports-link', page: 'residence-reports-page'),
       (link: 'manage-documents-link', page: 'documents-management-page'),
+      (link: 'manage-general-assemblies-link', page: 'general-assemblies-page'),
     ]) {
       await tester.ensureVisible(find.byKey(Key(navigation.link)));
       await tester.tap(find.byKey(Key(navigation.link)));
@@ -10132,6 +10135,9 @@ Future<void> _pumpApp(
           (ref, _) => Stream.value(canDeleteResidence),
         ),
         residenceMembersRepositoryProvider.overrideWithValue(membersRepository),
+        generalAssembliesProvider.overrideWith(
+          (ref, residenceId) => Stream.value([]),
+        ),
         residenceDuesRepositoryProvider.overrideWithValue(duesRepository),
         residenceFinanceRepositoryProvider.overrideWithValue(financeRepository),
         residenceInvitationRepositoryProvider.overrideWithValue(

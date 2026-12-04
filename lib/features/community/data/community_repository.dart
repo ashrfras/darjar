@@ -239,6 +239,7 @@ abstract interface class CommunityRepository {
     List<CommunityPostImageUpload> images,
     String? eventDate,
     String? eventLocation,
+    String? generalAssemblyId,
   });
 
   Future<void> editPost({
@@ -493,6 +494,7 @@ class MockCommunityRepository implements CommunityRepository {
     List<String> imagePaths = const [],
     String? eventDate,
     String? eventLocation,
+    String? generalAssemblyId,
   }) async {
     await createBarrier?.future;
     final post = CommunityPost(
@@ -724,6 +726,7 @@ class FirebaseCommunityRepository implements CommunityRepository {
     List<CommunityPostImageUpload> images = const [],
     String? eventDate,
     String? eventLocation,
+    String? generalAssemblyId,
   }) async {
     final normalizedContent = content.trim();
     final normalizedPollOptions = pollOptions
@@ -798,6 +801,7 @@ class FirebaseCommunityRepository implements CommunityRepository {
         'authorUnit': apartmentId,
         'authorRole': authorRole,
         'content': normalizedContent,
+        'generalAssemblyId': ?generalAssemblyId,
         'kind': kind.name,
         'isOfficial': isOfficial,
         'imagePaths': uploadedPaths,
@@ -1313,8 +1317,13 @@ class CommunityActions {
     List<CommunityPostImageUpload> images = const [],
     String? eventDate,
     String? eventLocation,
+    String? generalAssemblyId,
+    String? expectedResidenceId,
   }) async {
     final (residenceId, userId) = await _scope();
+    if (expectedResidenceId != null && residenceId != expectedResidenceId) {
+      throw const CommunityFailure('residence-changed');
+    }
     return _ref
         .read(communityRepositoryProvider)
         .createPost(
@@ -1326,6 +1335,7 @@ class CommunityActions {
           images: images,
           eventDate: eventDate,
           eventLocation: eventLocation,
+          generalAssemblyId: generalAssemblyId,
         );
   }
 

@@ -54,6 +54,7 @@ class FirestoreResidenceResetRepository implements ResidenceResetRepository {
       final duePayments = await residence.collection('duePayments').get();
       final finances = await residence.collection('financeTransactions').get();
       final documents = await residence.collection('documents').get();
+      final assemblies = await residence.collection('generalAssemblies').get();
       final buildings = await residence.collection('buildings').get();
       final recommendations = await _firestore
           .collection('directoryRecommendations')
@@ -122,6 +123,7 @@ class FirestoreResidenceResetRepository implements ResidenceResetRepository {
         duePayments,
         finances,
         documents,
+        assemblies,
         recommendations,
       ]) {
         for (final document in snapshot.docs) {

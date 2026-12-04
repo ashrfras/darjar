@@ -14,25 +14,62 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+class CommunityEventDraft {
+  const CommunityEventDraft({
+    required this.residenceId,
+    required this.generalAssemblyId,
+    required this.title,
+    required this.content,
+    required this.date,
+    required this.location,
+  });
+
+  final String residenceId;
+  final String generalAssemblyId;
+  final String title;
+  final String content;
+  final String date;
+  final String location;
+}
+
 class CreatePostPage extends ConsumerStatefulWidget {
-  const CreatePostPage({super.key});
+  const CreatePostPage({
+    this.eventDraft,
+    this.returnLocation = AppRoutes.community,
+    super.key,
+  });
+
+  final CommunityEventDraft? eventDraft;
+  final String returnLocation;
 
   @override
   ConsumerState<CreatePostPage> createState() => _CreatePostPageState();
 }
 
 class _CreatePostPageState extends ConsumerState<CreatePostPage> {
-  final _contentController = TextEditingController();
-  final _eventDateController = TextEditingController();
-  final _eventLocationController = TextEditingController();
+  late final _titleController = TextEditingController(
+    text: widget.eventDraft?.title,
+  );
+  late final _contentController = TextEditingController(
+    text: widget.eventDraft?.content,
+  );
+  late final _eventDateController = TextEditingController(
+    text: widget.eventDraft?.date,
+  );
+  late final _eventLocationController = TextEditingController(
+    text: widget.eventDraft?.location,
+  );
   final _pollControllers = [TextEditingController(), TextEditingController()];
   final List<CommunityPostImageUpload> _selectedImages = [];
-  CommunityPostKind _kind = CommunityPostKind.general;
+  late CommunityPostKind _kind = widget.eventDraft == null
+      ? CommunityPostKind.general
+      : CommunityPostKind.event;
   bool _publishing = false;
   bool _processingImages = false;
 
   @override
   void dispose() {
+    _titleController.dispose();
     _contentController.dispose();
     _eventDateController.dispose();
     _eventLocationController.dispose();
@@ -66,19 +103,21 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
               children: [
                 DarJarSubpageHeader(
                   title: localizations.createPost,
-                  fallbackLocation: AppRoutes.community,
+                  fallbackLocation: widget.returnLocation,
                 ),
                 const SizedBox(height: AppSpacing.xLarge),
-                Text(
-                  ar ? 'ما نوع مشاركتك؟' : 'What are you sharing?',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.medium),
-                _PostTypePicker(
-                  selected: _kind,
-                  onSelected: (kind) => setState(() => _kind = kind),
-                ),
-                const SizedBox(height: AppSpacing.large),
+                if (widget.eventDraft == null) ...[
+                  Text(
+                    ar ? 'ما نوع مشاركتك؟' : 'What are you sharing?',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.medium),
+                  _PostTypePicker(
+                    selected: _kind,
+                    onSelected: (kind) => setState(() => _kind = kind),
+                  ),
+                  const SizedBox(height: AppSpacing.large),
+                ],
                 DarJarCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,6 +134,18 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.large),
+                      if (widget.eventDraft != null) ...[
+                        TextField(
+                          key: const Key('event-title-field'),
+                          controller: _titleController,
+                          maxLength: 160,
+                          decoration: InputDecoration(
+                            labelText: ar ? 'عنوان المناسبة' : 'Event title',
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.medium),
+                      ],
                       TextField(
                         key: const Key('post-content-field'),
                         controller: _contentController,
@@ -183,7 +234,7 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
                             DarJarButton(
                               label: localizations.cancel,
                               variant: DarJarButtonVariant.secondary,
-                              onPressed: () => context.go(AppRoutes.community),
+                              onPressed: _cancel,
                             ),
                           ],
                         )
@@ -194,7 +245,7 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
                             DarJarButton(
                               label: localizations.cancel,
                               variant: DarJarButtonVariant.secondary,
-                              onPressed: () => context.go(AppRoutes.community),
+                              onPressed: _cancel,
                             ),
                             const SizedBox(width: AppSpacing.medium),
                             DarJarButton(
@@ -234,16 +285,38 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
     setState(() => _pollControllers.add(TextEditingController()));
   }
 
+  void _cancel() {
+    if (widget.eventDraft != null && context.canPop()) {
+      context.pop();
+    } else {
+      context.go(widget.returnLocation);
+    }
+  }
+
   Future<void> _publish() async {
-    final content = _contentController.text.trim();
+    final draft = widget.eventDraft;
+    final title = _titleController.text.trim();
+    final body = _contentController.text.trim();
+    // Community posts already render and edit their title and body as content.
+    final content = draft == null
+        ? body
+        : [title, if (body.isNotEmpty) body].join('\n\n');
     final pollOptions = _pollControllers
         .map((controller) => controller.text.trim())
         .where((value) => value.isNotEmpty)
         .toList();
     final ar = Localizations.localeOf(context).languageCode == 'ar';
 
-    if (content.isEmpty) {
-      _showError(ar ? 'أضف محتوى المنشور.' : 'Add post content.');
+    if (draft != null && title.isEmpty) {
+      _showError(ar ? 'أضف عنوان المناسبة.' : 'Add an event title.');
+      return;
+    }
+    if (content.isEmpty || content.length > 5000) {
+      _showError(
+        content.isEmpty
+            ? (ar ? 'أضف محتوى المنشور.' : 'Add post content.')
+            : (ar ? 'محتوى المنشور طويل جدًا.' : 'The post is too long.'),
+      );
       return;
     }
     if (_kind == CommunityPostKind.poll && pollOptions.length < 2) {
@@ -269,6 +342,8 @@ class _CreatePostPageState extends ConsumerState<CreatePostPage> {
           .read(communityActionsProvider)
           .createPost(
             content: content,
+            generalAssemblyId: draft?.generalAssemblyId,
+            expectedResidenceId: draft?.residenceId,
             kind: _kind,
             pollOptions: pollOptions,
             images: _selectedImages,

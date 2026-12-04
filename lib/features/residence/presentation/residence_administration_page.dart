@@ -1,3 +1,4 @@
+import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
 import 'package:darjar/features/reports/presentation/financial_report_copy.dart';
 import 'package:darjar/app/localization/generated/app_localizations.dart';
 import 'package:darjar/app/routing/app_router.dart';
@@ -32,6 +33,9 @@ class _ResidenceAdministrationPageState
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context);
+    final assemblyCopy = AssemblyCopy(
+      Localizations.localeOf(context).languageCode,
+    );
     final reportCopy = FinancialReportCopy(
       Localizations.localeOf(context).languageCode == 'ar',
     );
@@ -114,6 +118,15 @@ class _ResidenceAdministrationPageState
                         title: localizations.financeManagement,
                         description: localizations.manageFinanceDescription,
                         route: AppRoutes.manageFinances,
+                        enabled: !awaitingPresident,
+                      ),
+                      const Divider(),
+                      _ManagementLink(
+                        key: const Key('manage-general-assemblies-link'),
+                        icon: Icons.groups_outlined,
+                        title: assemblyCopy.assemblies,
+                        description: assemblyCopy.description,
+                        route: AppRoutes.generalAssemblies,
                         enabled: !awaitingPresident,
                       ),
                       const Divider(),

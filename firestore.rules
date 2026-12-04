@@ -1497,6 +1497,68 @@ service cloud.firestore {
         allow delete: if canManageResidence(residenceId);
       }
 
+      match /generalAssemblies/{assemblyId} {
+        function validAgendaItem(agenda, index) {
+          return agenda.size() <= index || (
+            agenda[index] is string
+            && agenda[index].size() > 0
+            && agenda[index].size() <= 140
+          );
+        }
+
+        function validAgenda(agenda) {
+          return agenda is list && agenda.size() > 0 && agenda.size() <= 20
+            && validAgendaItem(agenda, 0)
+            && validAgendaItem(agenda, 1)
+            && validAgendaItem(agenda, 2)
+            && validAgendaItem(agenda, 3)
+            && validAgendaItem(agenda, 4)
+            && validAgendaItem(agenda, 5)
+            && validAgendaItem(agenda, 6)
+            && validAgendaItem(agenda, 7)
+            && validAgendaItem(agenda, 8)
+            && validAgendaItem(agenda, 9)
+            && validAgendaItem(agenda, 10)
+            && validAgendaItem(agenda, 11)
+            && validAgendaItem(agenda, 12)
+            && validAgendaItem(agenda, 13)
+            && validAgendaItem(agenda, 14)
+            && validAgendaItem(agenda, 15)
+            && validAgendaItem(agenda, 16)
+            && validAgendaItem(agenda, 17)
+            && validAgendaItem(agenda, 18)
+            && validAgendaItem(agenda, 19);
+        }
+
+        function validAssembly(data) {
+          let fields = [
+            'kind', 'firstMeeting', 'secondMeeting', 'venue',
+            'agenda', 'notes', 'createdAt', 'updatedAt'
+          ];
+          return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
+            && data.kind in ['ordinary', 'extraordinary']
+            && data.firstMeeting is timestamp
+            && (data.secondMeeting == null || (
+              data.secondMeeting is timestamp && data.secondMeeting > data.firstMeeting
+            ))
+            && data.venue is string && data.venue.size() > 0 && data.venue.size() <= 160
+            && validAgenda(data.agenda)
+            && data.notes is string && data.notes.size() <= 1000
+            && data.updatedAt == request.time;
+        }
+
+        allow read: if canManageResidence(residenceId);
+        allow create: if canManageResidence(residenceId)
+          && validAssembly(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if canManageResidence(residenceId)
+          && validAssembly(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+        // Used by the existing president-only residence reset.
+        allow delete: if canManageResidence(residenceId)
+          && get(memberPath(residenceId, request.auth.uid)).data.role in ['president', 'owner'];
+      }
+
       match /documents/{documentId} {
         allow read: if canReadResidence(residenceId);
 
@@ -1601,6 +1663,7 @@ service cloud.firestore {
             'commentCount',
             'eventDate',
             'eventLocation',
+            'generalAssemblyId',
             'archivedAt',
             'archivedBy',
             'createdAt',
@@ -1648,6 +1711,16 @@ service cloud.firestore {
           && (
             request.resource.data.eventLocation == null
             || request.resource.data.eventLocation is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['generalAssemblyId'])
+            || (
+              request.resource.data.kind == 'event'
+              && canManageResidence(residenceId)
+              && request.resource.data.generalAssemblyId is string
+              && request.resource.data.generalAssemblyId.matches('^[a-zA-Z0-9]+$')
+              && exists(/databases/$(database)/documents/residences/$(residenceId)/generalAssemblies/$(request.resource.data.generalAssemblyId))
+            )
           )
           && request.resource.data.archivedAt == null
           && request.resource.data.archivedBy == null

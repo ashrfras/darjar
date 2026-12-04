@@ -1,3 +1,4 @@
+import 'package:darjar/features/assemblies/presentation/general_assemblies_page.dart';
 import 'package:darjar/core/widgets/darjar_setup_scaffold.dart';
 import 'package:darjar/features/reports/presentation/financial_report_page.dart';
 import 'package:darjar/features/account/presentation/account_resolution_page.dart';
@@ -72,6 +73,12 @@ abstract final class AppRoutes {
   static const administration = '/administration';
   static const manageApartments = '/residence/admin/apartments';
   static const manageDues = '/residence/admin/dues';
+  static const generalAssemblies = '/residence/admin/general-assemblies';
+  static const createGeneralAssembly = '$generalAssemblies/create';
+
+  static String generalAssembly(String id) =>
+      '$generalAssemblies/${Uri.encodeComponent(id)}';
+
   static const reports = '/residence/admin/reports';
   static const monthlyDuesReport = '/residence/admin/reports/monthly-dues';
   static const apartmentDuesReport = '/residence/admin/reports/apartment-dues';
@@ -395,6 +402,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.manageDues,
             builder: (context, state) => const DuesManagementPage(),
+          ),
+          GoRoute(
+            path: AppRoutes.generalAssemblies,
+            builder: (context, state) => const GeneralAssembliesPage(),
+          ),
+          GoRoute(
+            path: AppRoutes.createGeneralAssembly,
+            builder: (context, state) =>
+                const GeneralAssembliesPage(view: GeneralAssemblyView.create),
+          ),
+          GoRoute(
+            path: '${AppRoutes.generalAssemblies}/:assemblyId',
+            builder: (context, state) => GeneralAssembliesPage(
+              assemblyId: state.pathParameters['assemblyId']!,
+              view: GeneralAssemblyView.details,
+            ),
+          ),
+          GoRoute(
+            path: '${AppRoutes.generalAssemblies}/:assemblyId/edit',
+            builder: (context, state) => GeneralAssembliesPage(
+              assemblyId: state.pathParameters['assemblyId']!,
+              view: GeneralAssemblyView.edit,
+            ),
+          ),
+          GoRoute(
+            path: '${AppRoutes.generalAssemblies}/:assemblyId/announce',
+            builder: (context, state) => GeneralAssembliesPage(
+              assemblyId: state.pathParameters['assemblyId']!,
+              view: GeneralAssemblyView.announce,
+            ),
           ),
           GoRoute(
             path: AppRoutes.reports,

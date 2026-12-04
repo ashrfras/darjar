@@ -51,6 +51,8 @@ class ResidenceReportTemplate {
     required String residenceAddress,
     required String residenceCity,
     DateTime? generatedAt,
+    String? documentTitle,
+    bool useTifinagh = false,
   }) async {
     final name = normalizeResidenceName(residenceName);
     final displayName = copy.t('إقامة $name', '$name Residence');
@@ -72,9 +74,20 @@ class ResidenceReportTemplate {
       )).buffer.asUint8List(),
     );
     final doc = pw.Document(
-      title: '${copy.pdfTitle} - $displayName',
+      title: '${documentTitle ?? copy.pdfTitle} - $displayName',
       author: 'DarJar',
-      theme: pw.ThemeData.withFont(base: regular, bold: bold),
+      theme: pw.ThemeData.withFont(
+        base: regular,
+        bold: bold,
+        fontFallback: [
+          if (useTifinagh)
+            pw.Font.ttf(
+              await rootBundle.load(
+                'assets/fonts/NotoSansTifinagh-Regular.ttf',
+              ),
+            ),
+        ],
+      ),
     );
     return ResidenceReportTemplate._(
       copy,
@@ -87,7 +100,19 @@ class ResidenceReportTemplate {
   }
 
   String date(DateTime value) => DarJarDateFormat.yMMMd(value, copy.locale);
-  pw.Widget header(DateTime from, DateTime to) => pw.Column(
+  pw.Widget header(DateTime from, DateTime to) => documentHeader(
+    title: copy.pdfTitle,
+    subtitle: copy.t(
+      'من ${date(from)} إلى ${date(to)}',
+      '${date(from)} - ${date(to)}',
+    ),
+  );
+
+  pw.Widget documentHeader({
+    required String title,
+    required String subtitle,
+    String? identity,
+  }) => pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
     mainAxisSize: pw.MainAxisSize.min,
     children: [
@@ -100,7 +125,12 @@ class ResidenceReportTemplate {
               mainAxisSize: pw.MainAxisSize.min,
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                reportText(displayName, size: 17, bold: true, maxLines: 2),
+                reportText(
+                  identity ?? displayName,
+                  size: 17,
+                  bold: true,
+                  maxLines: 2,
+                ),
                 if (addressLine.isNotEmpty)
                   reportText(
                     addressLine,
@@ -116,15 +146,9 @@ class ResidenceReportTemplate {
         ],
       ),
       pw.SizedBox(height: 20),
-      reportText(copy.pdfTitle, size: 26, bold: true),
+      reportText(title, size: 26, bold: true),
       pw.SizedBox(height: 3),
-      reportText(
-        copy.t(
-          'من ${date(from)} إلى ${date(to)}',
-          '${date(from)} - ${date(to)}',
-        ),
-        color: reportMuted,
-      ),
+      reportText(subtitle, color: reportMuted),
       pw.SizedBox(height: 17),
     ],
   );
