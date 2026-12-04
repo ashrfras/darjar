@@ -8425,13 +8425,37 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const Key('save-finance-transaction-button')),
     );
-    tester
-        .widget<DarJarButton>(
-          find.byKey(const Key('save-finance-transaction-button')),
-        )
-        .onPressed
-        ?.call();
+    final saveBarrier = Completer<void>();
+    final reloadBarrier = Completer<void>();
+    financeRepository.addTransactionBarrier = saveBarrier.future;
+    financeRepository.loadBarrier = reloadBarrier.future;
+    final saveButton = find.byKey(const Key('save-finance-transaction-button'));
+    final submit = tester.widget<DarJarButton>(saveButton).onPressed!;
+    submit();
+    submit();
+    await tester.pump();
+
+    final savingIndicator = find.descendant(
+      of: find.byKey(const Key('finance-transaction-sheet')),
+      matching: find.byType(LinearProgressIndicator),
+    );
+    expect(savingIndicator, findsOneWidget);
+    expect(tester.widget<DarJarButton>(saveButton).onPressed, isNull);
+
+    saveBarrier.complete();
+    await tester.pump();
+    expect(savingIndicator, findsOneWidget);
+    expect(
+      financeRepository.transactions.where(
+        (transaction) => transaction.name == 'كراء موقف إضافي',
+      ),
+      hasLength(1),
+    );
+
+    reloadBarrier.complete();
     await tester.pumpAndSettle();
+    expect(savingIndicator, findsNothing);
+    expect(find.byKey(const Key('finance-transaction-sheet')), findsNothing);
 
     expect(
       financeRepository.transactions.any(
@@ -11124,6 +11148,8 @@ class _FakeResidenceFinanceRepository implements ResidenceFinanceRepository {
   }
 
   late List<ResidenceTransaction> transactions;
+  Future<void>? addTransactionBarrier;
+  Future<void>? loadBarrier;
   var _nextId = 1;
 
   @override
@@ -11131,6 +11157,7 @@ class _FakeResidenceFinanceRepository implements ResidenceFinanceRepository {
     String residenceId, {
     required Set<String> activeTrackedApartmentIds,
   }) async {
+    await loadBarrier;
     return ResidenceFinances.fromTransactions(
       transactions: transactions,
       paidResidents: 1,
@@ -11144,6 +11171,7 @@ class _FakeResidenceFinanceRepository implements ResidenceFinanceRepository {
     required ResidenceFinanceInput input,
     required String recordedBy,
   }) async {
+    await addTransactionBarrier;
     transactions = [
       ...transactions,
       _transactionFromInput(

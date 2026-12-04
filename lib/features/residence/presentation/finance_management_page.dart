@@ -52,7 +52,7 @@ class FinanceManagementPage extends ConsumerWidget {
                         key: const Key('add-finance-transaction-button'),
                         label: localizations.addFinancialTransaction,
                         icon: Icons.add_rounded,
-                        onPressed: () => _addTransaction(context, ref),
+                        onPressed: () => _saveTransaction(context, ref),
                       ),
               ),
               const SizedBox(height: AppSpacing.large),
@@ -88,7 +88,7 @@ class FinanceManagementPage extends ConsumerWidget {
                   label: localizations.addFinancialTransaction,
                   icon: Icons.add_rounded,
                   expanded: true,
-                  onPressed: () => _addTransaction(context, ref),
+                  onPressed: () => _saveTransaction(context, ref),
                 ),
               ],
               const SizedBox(height: AppSpacing.large),
@@ -147,10 +147,11 @@ class FinanceManagementPage extends ConsumerWidget {
                                     transaction: finances.transactions[index],
                                     onEdit:
                                         finances.transactions[index].isManual
-                                        ? () => _editTransaction(
+                                        ? () => _saveTransaction(
                                             context,
                                             ref,
-                                            finances.transactions[index],
+                                            transaction:
+                                                finances.transactions[index],
                                           )
                                         : null,
                                     onDelete:
@@ -185,27 +186,44 @@ class FinanceManagementPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _addTransaction(BuildContext context, WidgetRef ref) async {
-    final input = await _showTransactionSheet(
-      context,
-      documentPicker: ref.read(residenceDocumentPickerProvider),
+  Future<void> _saveTransaction(
+    BuildContext context,
+    WidgetRef ref, {
+    ResidenceTransaction? transaction,
+  }) async {
+    final documentPicker = ref.read(residenceDocumentPickerProvider);
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 620),
+      builder: (context) => _TransactionFormSheet(
+        documentPicker: documentPicker,
+        transaction: transaction,
+        onSave: (input) {
+          final finances = ref.read(residenceFinancesProvider.notifier);
+          return transaction == null
+              ? finances.addManualTransaction(input)
+              : finances.updateManualTransaction(
+                  transactionId: transaction.id,
+                  input: input,
+                );
+        },
+      ),
     );
-    if (input == null || !context.mounted) return;
-    try {
-      await ref
-          .read(residenceFinancesProvider.notifier)
-          .addManualTransaction(input);
-      if (context.mounted) {
-        _showMessage(
-          context,
-          AppLocalizations.of(context).financeTransactionSaved,
-        );
-      }
-    } on ResidenceFinanceFailure {
-      if (context.mounted) {
-        _showMessage(context, AppLocalizations.of(context).financeInvalidData);
-      }
-    }
+    if (saved == null || !context.mounted) return;
+    final localizations = AppLocalizations.of(context);
+    _showMessage(
+      context,
+      !saved
+          ? localizations.financeInvalidData
+          : transaction == null
+          ? localizations.financeTransactionSaved
+          : localizations.financeTransactionUpdated,
+    );
   }
 
   Future<void> _addOpeningBalance(BuildContext context, WidgetRef ref) async {
@@ -217,34 +235,6 @@ class FinanceManagementPage extends ConsumerWidget {
           .setOpeningBalance(amount: input.amount, date: input.date);
       if (context.mounted) {
         _showMessage(context, AppLocalizations.of(context).openingBalanceSaved);
-      }
-    } on ResidenceFinanceFailure {
-      if (context.mounted) {
-        _showMessage(context, AppLocalizations.of(context).financeInvalidData);
-      }
-    }
-  }
-
-  Future<void> _editTransaction(
-    BuildContext context,
-    WidgetRef ref,
-    ResidenceTransaction transaction,
-  ) async {
-    final input = await _showTransactionSheet(
-      context,
-      documentPicker: ref.read(residenceDocumentPickerProvider),
-      transaction: transaction,
-    );
-    if (input == null || !context.mounted) return;
-    try {
-      await ref
-          .read(residenceFinancesProvider.notifier)
-          .updateManualTransaction(transactionId: transaction.id, input: input);
-      if (context.mounted) {
-        _showMessage(
-          context,
-          AppLocalizations.of(context).financeTransactionUpdated,
-        );
       }
     } on ResidenceFinanceFailure {
       if (context.mounted) {
@@ -690,36 +680,22 @@ class _OpeningBalanceSheetState extends State<_OpeningBalanceSheet> {
   }
 }
 
-Future<ResidenceFinanceInput?> _showTransactionSheet(
-  BuildContext context, {
-  required ResidenceDocumentPicker documentPicker,
-  ResidenceTransaction? transaction,
-}) {
-  return showModalBottomSheet<ResidenceFinanceInput>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    constraints: const BoxConstraints(maxWidth: 620),
-    builder: (context) => _TransactionFormSheet(
-      documentPicker: documentPicker,
-      transaction: transaction,
-    ),
-  );
-}
-
-class _TransactionFormSheet extends ConsumerStatefulWidget {
-  const _TransactionFormSheet({required this.documentPicker, this.transaction});
+class _TransactionFormSheet extends StatefulWidget {
+  const _TransactionFormSheet({
+    required this.documentPicker,
+    required this.onSave,
+    this.transaction,
+  });
 
   final ResidenceDocumentPicker documentPicker;
+  final Future<void> Function(ResidenceFinanceInput input) onSave;
   final ResidenceTransaction? transaction;
 
   @override
-  ConsumerState<_TransactionFormSheet> createState() =>
-      _TransactionFormSheetState();
+  State<_TransactionFormSheet> createState() => _TransactionFormSheetState();
 }
 
-class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
+class _TransactionFormSheetState extends State<_TransactionFormSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
@@ -730,6 +706,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   late String _selectedAttachmentName;
   String? _attachmentError;
   bool _showError = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -761,7 +738,10 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope<bool>(canPop: !_saving, child: _buildForm(context));
+
+  Widget _buildForm(BuildContext context) {
     final localizations = AppLocalizations.of(context);
     return Material(
       key: const Key('finance-transaction-sheet'),
@@ -803,15 +783,17 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                     child: Text(localizations.expense),
                   ),
                 ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() {
-                    _type = value;
-                    if (_type == ResidenceTransactionType.income) {
-                      _category = null;
-                    }
-                  });
-                },
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _type = value;
+                          if (_type == ResidenceTransactionType.income) {
+                            _category = null;
+                          }
+                        });
+                      },
               ),
               if (_type == ResidenceTransactionType.expense) ...[
                 const SizedBox(height: AppSpacing.medium),
@@ -830,7 +812,9 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                         child: Text(_categoryLabel(context, category)),
                       ),
                   ],
-                  onChanged: (value) => setState(() => _category = value),
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _category = value),
                 ),
               ],
               if (_requiresName) ...[
@@ -839,6 +823,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                   key: const Key('finance-transaction-name-field'),
                   label: localizations.transactionName,
                   controller: _nameController,
+                  readOnly: _saving,
                   prefixIcon: Icons.title_rounded,
                   textCapitalization: TextCapitalization.sentences,
                 ),
@@ -848,6 +833,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                 key: const Key('finance-transaction-amount-field'),
                 label: localizations.transactionAmount,
                 controller: _amountController,
+                readOnly: _saving,
                 prefixIcon: Icons.payments_outlined,
                 suffixText: localizations.currency,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -858,7 +844,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
               const SizedBox(height: AppSpacing.medium),
               OutlinedButton.icon(
                 key: const Key('finance-transaction-date-field'),
-                onPressed: _selectDate,
+                onPressed: _saving ? null : _selectDate,
                 icon: const Icon(Icons.calendar_today_outlined),
                 label: Text(
                   '${localizations.transactionDate}: '
@@ -870,12 +856,13 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                 key: const Key('finance-transaction-note-field'),
                 label: localizations.transactionNote,
                 controller: _noteController,
+                readOnly: _saving,
                 prefixIcon: Icons.notes_rounded,
               ),
               const SizedBox(height: AppSpacing.medium),
               OutlinedButton.icon(
                 key: const Key('select-finance-attachment-button'),
-                onPressed: _pickAttachment,
+                onPressed: _saving ? null : _pickAttachment,
                 icon: const Icon(Icons.upload_file_outlined),
                 label: Text(
                   _selectedAttachmentName.isEmpty
@@ -914,12 +901,15 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                 ),
               ],
               const SizedBox(height: AppSpacing.large),
+              if (_saving) const LinearProgressIndicator(),
               DarJarButton(
                 key: const Key('save-finance-transaction-button'),
-                label: localizations.saveTransaction,
-                icon: Icons.save_outlined,
+                label: _saving
+                    ? localizations.profileSaving
+                    : localizations.saveTransaction,
+                icon: _saving ? null : Icons.save_outlined,
                 expanded: true,
-                onPressed: _submit,
+                onPressed: _saving ? null : _submit,
               ),
             ],
           ),
@@ -935,13 +925,16 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
       firstDate: DateTime(2000),
       lastDate: DateTime.now(),
     );
-    if (selected != null && mounted) setState(() => _date = selected);
+    if (selected != null && mounted && !_saving) {
+      setState(() => _date = selected);
+    }
   }
 
   Future<void> _pickAttachment() async {
     final file = await widget.documentPicker();
     if (file == null || !mounted) return;
     final bytes = await file.readAsBytes();
+    if (!mounted || _saving) return;
     final contentType = residenceDocumentContentType(file.name, file.mimeType);
     if (bytes.isEmpty ||
         bytes.lengthInBytes > residenceDocumentMaxSizeBytes ||
@@ -963,7 +956,8 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     final amount = parseFinanceAmount(_amountController.text);
     final name = _requiresName
         ? _nameController.text.trim()
@@ -977,18 +971,31 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
       setState(() => _showError = true);
       return;
     }
-    Navigator.of(context).pop(
-      ResidenceFinanceInput(
-        type: _type,
-        amount: amount,
-        date: _date,
-        name: name,
-        expenseCategory: _category,
-        note: _noteController.text,
-        supportingDocument: _selectedAttachmentName,
-        attachmentUpload: _attachmentUpload,
-      ),
+    final input = ResidenceFinanceInput(
+      type: _type,
+      amount: amount,
+      date: _date,
+      name: name,
+      expenseCategory: _category,
+      note: _noteController.text,
+      supportingDocument: _selectedAttachmentName,
+      attachmentUpload: _attachmentUpload,
     );
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _showError = false;
+    });
+    var saved = false;
+    try {
+      await widget.onSave(input);
+      saved = true;
+    } on ResidenceFinanceFailure {
+      // The page shows its existing error message after closing the sheet.
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (mounted) Navigator.of(context).pop(saved);
   }
 
   bool get _requiresName =>
