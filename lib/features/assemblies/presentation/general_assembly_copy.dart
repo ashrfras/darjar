@@ -39,8 +39,13 @@ class AssemblyCopy {
     GeneralAssemblyKind.extraordinary => t('استثنائي', 'Extraordinary'),
   };
 
-  String title(GeneralAssemblyKind kind) =>
-      t('جمع ${this.kind(kind)}', '${this.kind(kind)} general assembly');
+  String title(GeneralAssemblyKind kind) => t(
+    'الجمع العام ال${this.kind(kind)}',
+    '${this.kind(kind)} general assembly',
+  );
+
+  String cardTitle(GeneralAssemblyKind kind) =>
+      arabic ? 'جمع ${this.kind(kind)}' : title(kind);
 
   String meeting(AssemblyMeeting meeting) => switch (meeting) {
     AssemblyMeeting.first => t('الاجتماع الأول', 'First meeting'),

@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:darjar/app/localization/generated/app_localizations.dart';
 import 'package:darjar/app/theme/app_spacing.dart';
-import 'package:darjar/core/widgets/darjar_button.dart';
 import 'package:darjar/core/widgets/darjar_card.dart';
 import 'package:darjar/features/assemblies/domain/general_assembly.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
@@ -252,84 +251,77 @@ class _DocumentPreviewState extends ConsumerState<_DocumentPreview> {
         ],
       );
     }
-    final actions = <Widget>[
-      DarJarButton(
-        label: copy.t('طباعة', 'Print'),
-        icon: Icons.print_outlined,
-        variant: DarJarButtonVariant.secondary,
-        onPressed: _busy
-            ? null
-            : () => _run(() async {
-                await Printing.layoutPdf(
-                  name: widget.filename,
-                  format: PdfPageFormat.a4,
-                  onLayout: (_) => widget.bytes,
-                  dynamicLayout: false,
-                );
-              }),
+    final theme = Theme.of(context);
+    final actionStyle = FilledButton.styleFrom(
+      minimumSize: const Size.square(40),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.medium,
+        vertical: AppSpacing.xSmall,
       ),
-      DarJarButton(
-        key: _shareButton,
-        label: copy.t('مشاركة', 'Share'),
-        icon: Icons.share_outlined,
-        variant: DarJarButtonVariant.secondary,
-        onPressed: _busy
-            ? null
-            : () => _run(() async {
-                final box =
-                    _shareButton.currentContext?.findRenderObject()
-                        as RenderBox?;
-                await SharePlus.instance.share(
-                  ShareParams(
-                    files: [
-                      XFile.fromData(widget.bytes, mimeType: 'application/pdf'),
-                    ],
-                    fileNameOverrides: [widget.filename],
-                    subject: widget.title,
-                    sharePositionOrigin: box == null
-                        ? null
-                        : box.localToGlobal(Offset.zero) & box.size,
-                  ),
-                );
-              }),
-      ),
-      DarJarButton(
-        label: _saved
-            ? l10n.documentUploaded
-            : copy.t('حفظ في الوثائق', 'Save to documents'),
-        icon: _saved ? Icons.check : Icons.folder_outlined,
-        variant: DarJarButtonVariant.secondary,
-        onPressed: _busy || _saved ? null : () => _run(_saveToDocuments),
-      ),
-    ];
+      textStyle: theme.textTheme.labelMedium,
+      iconSize: 18,
+    );
     return Dialog.fullscreen(
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                AppSpacing.medium,
-                AppSpacing.xSmall,
-                AppSpacing.small,
-                AppSpacing.xSmall,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: AppSpacing.small,
-                      runSpacing: AppSpacing.xSmall,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: actions,
+            Material(
+              color: theme.colorScheme.surface,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.small,
+                  vertical: AppSpacing.xSmall,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: FilledButton.icon(
+                              onPressed: _busy || _saved
+                                  ? null
+                                  : () => _run(_saveToDocuments),
+                              style: actionStyle,
+                              icon: Icon(
+                                _saved ? Icons.check : Icons.folder_outlined,
+                              ),
+                              label: Text(
+                                _saved
+                                    ? l10n.documentUploaded
+                                    : copy.t(
+                                        'حفظ في وثائق الإقامة',
+                                        'Save to residence documents',
+                                      ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xSmall),
+                          Tooltip(
+                            message: copy.t('مشاركة', 'Share'),
+                            child: FilledButton.tonal(
+                              key: _shareButton,
+                              onPressed: _busy ? null : () => _run(_share),
+                              style: actionStyle.copyWith(
+                                padding: const WidgetStatePropertyAll(
+                                  EdgeInsets.zero,
+                                ),
+                              ),
+                              child: const Icon(Icons.ios_share_rounded),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.xSmall),
-                  const CloseButton(),
-                ],
+                    const CloseButton(),
+                  ],
+                ),
               ),
             ),
+            const Divider(),
             if (_busy) const LinearProgressIndicator(),
             if (_message case final String message)
               Padding(
@@ -343,6 +335,8 @@ class _DocumentPreviewState extends ConsumerState<_DocumentPreview> {
                 canChangePageFormat: false,
                 canChangeOrientation: false,
                 canDebug: false,
+                allowPrinting: false,
+                allowSharing: false,
                 useActions: false,
                 maxPageWidth: 760,
                 previewPageMargin: const EdgeInsets.fromLTRB(
@@ -356,6 +350,20 @@ class _DocumentPreviewState extends ConsumerState<_DocumentPreview> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _share() async {
+    final box = _shareButton.currentContext?.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(widget.bytes, mimeType: 'application/pdf')],
+        fileNameOverrides: [widget.filename],
+        subject: widget.title,
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
       ),
     );
   }

@@ -8,6 +8,8 @@ import 'package:darjar/features/reports/presentation/financial_report_copy.dart'
 import 'package:darjar/features/reports/presentation/residence_report_template.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/data/residence_members_repository.dart';
+import 'package:darjar/features/residence/data/residence_setup_repository.dart';
+import 'package:darjar/features/residence/presentation/residence_official_stamp.dart';
 import 'package:intl/intl.dart' show Bidi;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -234,6 +236,10 @@ class _AssemblyPdf {
         : second == null
         ? copy.t('موعد الاجتماع', 'Meeting date')
         : copy.meeting(AssemblyMeeting.first);
+    final secondMeeting = copy.meeting(AssemblyMeeting.second);
+    final secondLabel = kind == AssemblyDocumentKind.invitation
+        ? '$secondMeeting ${copy.t('(في حال عدم اكتمال النصاب)', '(if quorum is not met)')}'
+        : secondMeeting;
     final venue = _labeledValue(copy.venue, assembly.venue);
     return _panel(
       color: _wash,
@@ -247,9 +253,7 @@ class _AssemblyPdf {
               child: pw.Container(width: 0.65, height: 32, color: _rule),
             ),
             pw.Expanded(
-              child: second == null
-                  ? venue
-                  : _meetingSlot(copy.meeting(AssemblyMeeting.second), second),
+              child: second == null ? venue : _meetingSlot(secondLabel, second),
             ),
           ],
         ),
@@ -317,12 +321,19 @@ class _AssemblyPdf {
               'Please attend in person or designate a proxy to represent you.',
             ),
           ),
-          pw.Align(
-            alignment: pw.AlignmentDirectional.centerEnd,
-            child: pw.SizedBox(
-              width: 225,
-              child: _signatureCard(copy.president, name: presidentName),
-            ),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              residenceOfficialStamp(
+                residenceName: normalizeResidenceName(residenceName),
+                residenceAddress: template.addressLine,
+              ),
+              pw.SizedBox(
+                width: 225,
+                child: _signatureCard(copy.president, name: presidentName),
+              ),
+            ],
           ),
         ],
       ),

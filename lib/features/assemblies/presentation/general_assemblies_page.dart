@@ -285,7 +285,7 @@ class _AssemblyList extends StatelessWidget {
               if (i > 0) const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.event_outlined),
-                title: Text(copy.title(entries[i].kind)),
+                title: Text(copy.cardTitle(entries[i].kind)),
                 subtitle: Text(
                   '${copy.dateTime(entries[i].firstMeeting)}\n${entries[i].venue}',
                 ),

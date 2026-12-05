@@ -44,6 +44,7 @@ void main() {
       initialView: GeneralAssemblyView.details,
       published: published,
     );
+    expect(find.text('الجمع العام العادي'), findsOneWidget);
     expect(find.textContaining('نادية العلوي'), findsOneWidget);
     final announce = find.text('الإعلان عن الجمع العام');
     await tester.ensureVisible(announce);
@@ -57,7 +58,7 @@ void main() {
     final venue = find.byKey(const Key('event-location-field'));
     String? fieldText(Finder field) =>
         tester.widget<TextField>(field).controller?.text;
-    expect(fieldText(title), 'جمع عادي');
+    expect(fieldText(title), 'الجمع العام العادي');
     expect(fieldText(content), contains('صيانة المصعد'));
     expect(fieldText(date), contains('18:00'));
     expect(fieldText(venue), 'قاعة الاجتماعات');
