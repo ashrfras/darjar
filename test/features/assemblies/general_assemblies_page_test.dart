@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:darjar/app/localization/generated/app_localizations.dart';
 import 'package:darjar/app/routing/app_router.dart';
 import 'package:darjar/core/widgets/darjar_button.dart';
@@ -5,11 +7,12 @@ import 'package:darjar/core/widgets/darjar_page_header.dart';
 import 'package:darjar/features/assemblies/data/general_assembly_repository.dart';
 import 'package:darjar/features/assemblies/domain/general_assembly.dart';
 import 'package:darjar/features/assemblies/presentation/general_assemblies_page.dart';
-import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
+import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart';
 import 'package:darjar/features/community/data/community_repository.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/data/residence_members_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -34,6 +37,14 @@ final _assembly = GeneralAssembly(
   agenda: ['مراجعة الميزانية', 'صيانة المصعد'],
 );
 
+final _extraordinaryAssembly = GeneralAssembly(
+  id: 'extraordinary',
+  kind: GeneralAssemblyKind.extraordinary,
+  firstMeeting: DateTime.utc(2026, 12, 27, 19),
+  venue: 'قاعة الاجتماعات',
+  agenda: ['صيانة المصعد'],
+);
+
 void main() {
   testWidgets('the announcement remains editable until explicit publishing', (
     tester,
@@ -46,7 +57,7 @@ void main() {
     );
     expect(find.text('الجمع العام العادي'), findsOneWidget);
     expect(find.textContaining('نادية العلوي'), findsOneWidget);
-    final announce = find.text('الإعلان عن الجمع العام');
+    final announce = find.text('إشعار السكان');
     await tester.ensureVisible(announce);
     await tester.tap(announce);
     await tester.pumpAndSettle();
@@ -94,7 +105,10 @@ void main() {
     final header = find.byType(DarJarSubpageHeader);
     final headerAction = find.descendant(of: header, matching: create);
     expect(find.text('إدارة الجموع العامة'), findsOneWidget);
-    expect(find.text('جمع عادي'), findsOneWidget);
+    expect(find.text('الجمع العام العادي'), findsOneWidget);
+    expect(find.text('جمع عام استثنائي'), findsOneWidget);
+    expect(find.text('جمع عادي'), findsNothing);
+    expect(find.text('جمع استثنائي'), findsNothing);
     expect(tester.widget<DarJarButton>(create).expanded, isTrue);
     expect(
       tester.getTopLeft(create).dy,
@@ -109,7 +123,7 @@ void main() {
   });
 
   testWidgets(
-    'detail actions are paired and only attendance offers meeting selection',
+    'preparation groups the announcement and only attendance asks for a meeting',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 560);
@@ -122,7 +136,11 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(invitation, findsOneWidget);
-      expect(tester.widget<ListTile>(invitation).subtitle, isNull);
+      expect(tester.widget<ListTile>(invitation).subtitle, isA<Text>());
+      expect(find.text('وثائق الجمع العام'), findsNothing);
+      expect(find.text('التحضير للجمع العام'), findsOneWidget);
+      expect(find.text('إشعار السكان'), findsOneWidget);
+      expect(find.text('إعداد المحضر'), findsOneWidget);
       final attendance = find.text('ورقة الحضور');
       await tester.ensureVisible(attendance);
       await tester.tap(attendance);
@@ -137,14 +155,18 @@ void main() {
       await tester.tap(find.text('إلغاء'));
       await tester.pumpAndSettle();
 
-      final edit = find.byKey(const Key('edit-general-assembly-button'));
-      final announce = find.text('الإعلان عن الجمع العام');
+      final edit = find.text('تعديل تفاصيل الجمع العام');
+      expect(find.text('إجراءات إضافية'), findsOneWidget);
+      expect(find.text('حذف الجمع العام'), findsNothing);
+      expect(
+        find.byKey(const Key('edit-general-assembly-button')),
+        findsNothing,
+      );
       await tester.ensureVisible(edit);
       expect(
-        tester.getCenter(edit).dx,
-        lessThan(tester.getCenter(announce).dx),
+        tester.getCenter(edit).dy,
+        greaterThan(tester.getCenter(find.text('محضر الجمع العام')).dy),
       );
-      expect(tester.getCenter(edit).dy, tester.getCenter(announce).dy);
       await tester.tap(edit);
       await tester.pumpAndSettle();
 
@@ -160,13 +182,201 @@ void main() {
       expect(tester.getCenter(save), before);
     },
   );
+
+  testWidgets('the president confirms deletion and returns to the list', (
+    tester,
+  ) async {
+    final acknowledgement = Completer<void>();
+    final repository = _MockAssemblyRepository(
+      deleteAcknowledgement: acknowledgement,
+    );
+    addTearDown(repository.dispose);
+    await _pumpAssemblies(
+      tester,
+      initialView: GeneralAssemblyView.details,
+      residence: const UserResidence(
+        id: 'residence',
+        name: 'دار الياسمين',
+        address: '',
+        city: '4421010',
+        role: 'president',
+        apartmentId: '',
+        presidentId: 'president',
+      ),
+      repository: repository,
+    );
+
+    Future<void> openConfirmation() async {
+      final delete = find.text('حذف الجمع العام');
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    }
+
+    await openConfirmation();
+    expect(repository.deleted, isFalse);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(repository.deleted, isFalse);
+
+    await openConfirmation();
+    await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repository.deleted, isTrue);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    acknowledgement.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('general-assemblies-page')), findsOneWidget);
+    expect(find.text('الجمع العام العادي'), findsNothing);
+    expect(find.text('جمع عام استثنائي'), findsOneWidget);
+  });
+
+  testWidgets('minutes drafts resume and completed minutes can be edited', (
+    tester,
+  ) async {
+    const printing = MethodChannel('net.nfet.printing');
+    final messages = tester.binding.defaultBinaryMessenger;
+    messages.setMockMethodCallHandler(printing, (call) async {
+      return call.method == 'printingInfo' ? {'canRaster': false} : null;
+    });
+    addTearDown(() => messages.setMockMethodCallHandler(printing, null));
+    final repository = _MockAssemblyRepository(
+      initial: GeneralAssembly(
+        id: _assembly.id,
+        kind: _assembly.kind,
+        firstMeeting: DateTime.utc(2025, 12, 1, 17),
+        venue: _assembly.venue,
+        agenda: ['صيانة المصعد'],
+      ),
+    );
+    addTearDown(repository.dispose);
+    await _pumpAssemblies(
+      tester,
+      initialView: GeneralAssemblyView.details,
+      repository: repository,
+    );
+
+    Future<void> tapText(String label) async {
+      final finder = find.text(label).first;
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+    Future<void> enter(String label, String value) async {
+      final finder = field(label);
+      await tester.ensureVisible(finder);
+      await tester.enterText(finder, value);
+      await tester.pumpAndSettle();
+    }
+
+    await tapText('إعداد المحضر');
+    expect(find.text('الاجتماع المنعقد'), findsNothing);
+    expect(field('إجمالي الملاك الحاضرين والممثلين'), findsOneWidget);
+    expect(find.text('عدد الموافقين'), findsNothing);
+    await enter('ملخص المداولات والقرار المتخذ', 'اتفق الملاك على الإصلاح.');
+    await tapText('حفظ المسودة');
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
+    expect(repository.current.minutes?.quorum, isNull);
+    expect(repository.current.minutes?.deliberations.single.outcome, isNull);
+    final messenger = tester.state<ScaffoldMessengerState>(
+      find.byType(ScaffoldMessenger),
+    );
+    messenger.removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    final router = GoRouter.of(
+      tester.element(find.byType(DarJarSubpageHeader)),
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    await tapText('استكمال المحضر');
+    expect(find.text('اتفق الملاك على الإصلاح.'), findsOneWidget);
+    await tapText('حفظ ومعاينة المحضر');
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
+
+    await enter('إجمالي الملاك المشتركين', '٣٠');
+    await enter('إجمالي الملاك الحاضرين والممثلين', '20');
+    await tapText('أؤكد انعقاد الاجتماع');
+    await tapText('النصاب القانوني');
+    await tapText('مكتمل');
+    final residentPicker = find.byTooltip('اختر من سكان الإقامة').first;
+    await tester.ensureVisible(residentPicker);
+    await tester.tap(residentPicker);
+    await tester.pumpAndSettle();
+    await tapText('نادية العلوي');
+    await enter('كاتب المحضر', 'أمين فرح');
+    await tapText('طريقة التصويت');
+    await tapText('تصويت مفصّل');
+    await enter('عدد الموافقين', '19');
+    await enter('عدد المعارضين', '2');
+    await enter('عدد الممتنعين', '0');
+    await tapText('نتيجة البند');
+    await tapText('مصادق عليه');
+    await tapText('اختر الساعة');
+    await tester.tap(find.text('حسنًا'));
+    await tester.pumpAndSettle();
+    await tapText('حفظ ومعاينة المحضر');
+    expect(
+      find.text('مجموع الأصوات يتجاوز عدد الحاضرين والممثلين.'),
+      findsOneWidget,
+    );
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
+    await enter('عدد الموافقين', '17');
+
+    Future<void> saveAndClosePreview() async {
+      final save = find.text('حفظ ومعاينة المحضر');
+      await tester.ensureVisible(save);
+      // Asset loading runs outside the widget test's simulated clock.
+      await tester.runAsync(() async {
+        await tester.tap(save);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('حفظ في وثائق الإقامة'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byType(CloseButton));
+        await tester.pump(const Duration(milliseconds: 300));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await saveAndClosePreview();
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.completed);
+    expect(repository.current.minutes?.totalOwners, 30);
+    expect(repository.current.minutes?.chair, 'نادية العلوي');
+    expect(repository.current.minutes?.secretary, 'أمين فرح');
+    expect(repository.current.minutes?.deliberations.single.forVotes, 17);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('معاينة المحضر'), findsOneWidget);
+    await tapText('تعديل المحضر');
+    expect(find.text('أمين فرح'), findsOneWidget);
+    await enter('كاتب المحضر', 'خالد فرح');
+    await saveAndClosePreview();
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.completed);
+    expect(repository.current.minutes?.secretary, 'خالد فرح');
+    expect(repository.current.minutes?.revision, 3);
+  });
 }
 
 Future<void> _pumpAssemblies(
   WidgetTester tester, {
   required GeneralAssemblyView initialView,
+  UserResidence residence = _residence,
   List<String?>? published,
+  _MockAssemblyRepository? repository,
 }) async {
+  final mock = repository ?? _MockAssemblyRepository();
+  if (repository == null) addTearDown(mock.dispose);
   final details = AppRoutes.generalAssembly(_assembly.id);
   final router = GoRouter(
     initialLocation: initialView == GeneralAssemblyView.list
@@ -199,6 +409,13 @@ Future<void> _pumpAssemblies(
         ),
       ),
       GoRoute(
+        path: '$details/minutes',
+        builder: (_, _) => GeneralAssembliesPage(
+          assemblyId: _assembly.id,
+          view: GeneralAssemblyView.minutes,
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.community,
         builder: (_, _) => const Text('community feed'),
       ),
@@ -209,14 +426,12 @@ Future<void> _pumpAssemblies(
     ProviderScope(
       overrides: [
         residenceContextProvider.overrideWith(
-          (ref) async => const ResidenceContext(
-            residences: [_residence],
+          (ref) async => ResidenceContext(
+            residences: [residence],
             activeResidenceId: 'residence',
           ),
         ),
-        generalAssemblyRepositoryProvider.overrideWithValue(
-          _MockAssemblyRepository(),
-        ),
+        generalAssemblyRepositoryProvider.overrideWithValue(mock),
         residenceDirectoryProvider.overrideWith(
           (ref) async => const ResidenceMembersData(
             buildings: [],
@@ -240,6 +455,7 @@ Future<void> _pumpAssemblies(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         routerConfig: router,
+        builder: (_, child) => Scaffold(body: child),
       ),
     ),
   );
@@ -247,17 +463,59 @@ Future<void> _pumpAssemblies(
 }
 
 class _MockAssemblyRepository implements GeneralAssemblyRepository {
+  _MockAssemblyRepository({
+    GeneralAssembly? initial,
+    this.deleteAcknowledgement,
+  }) : current = initial ?? _assembly;
+
+  GeneralAssembly current;
+  final Completer<void>? deleteAcknowledgement;
+  bool deleted = false;
+  final _changes = StreamController<GeneralAssembly?>.broadcast();
+
   @override
-  Stream<GeneralAssembly?> watchOne(String residenceId, String id) =>
-      Stream.value(_assembly);
+  Stream<GeneralAssembly?> watchOne(String residenceId, String id) async* {
+    yield deleted ? null : current;
+    yield* _changes.stream;
+  }
 
   @override
   Stream<List<GeneralAssembly>> watchAll(String residenceId) =>
-      Stream.value([_assembly]);
+      Stream.value([if (!deleted) current, _extraordinaryAssembly]);
 
   @override
   Future<String> save(String residenceId, GeneralAssembly assembly) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> delete(String residenceId, String id) async {
+    expect(residenceId, 'residence');
+    expect(id, current.id);
+    deleted = true;
+    _changes.add(null);
+    await deleteAcknowledgement?.future;
+  }
+
+  @override
+  Future<void> saveMinutes(
+    String residenceId,
+    GeneralAssembly assembly,
+    GeneralAssemblyMinutes minutes,
+  ) async {
+    current = GeneralAssembly(
+      id: assembly.id,
+      kind: assembly.kind,
+      firstMeeting: assembly.firstMeeting,
+      secondMeeting: assembly.secondMeeting,
+      venue: assembly.venue,
+      agenda: assembly.agenda,
+      notes: assembly.notes,
+      minutes: minutes,
+    );
+    _changes.add(current);
+  }
+
+  Future<void> dispose() => _changes.close();
 }
 
 class _RecordingCommunityActions extends CommunityActions {

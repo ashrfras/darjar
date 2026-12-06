@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:darjar/core/utils/darjar_date_format.dart';
 import 'package:darjar/features/assemblies/domain/general_assembly.dart';
+import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
 import 'package:darjar/features/reports/presentation/financial_report_copy.dart';
 import 'package:darjar/features/reports/presentation/residence_report_template.dart';
@@ -28,10 +29,17 @@ Future<Uint8List> buildGeneralAssemblyPdf({
   required AssemblyDocumentKind kind,
   AssemblyMeeting attendanceMeeting = AssemblyMeeting.first,
   String? presidentName,
+  GeneralAssemblyMinutes? minutes,
 }) async {
-  final date =
-      kind == AssemblyDocumentKind.attendance &&
-          attendanceMeeting == AssemblyMeeting.second
+  final recorded = minutes ?? assembly.minutes;
+  if (kind == AssemblyDocumentKind.minutes &&
+      (recorded == null || !recorded.isCompleted || !recorded.isValid())) {
+    throw ArgumentError('Completed assembly minutes are required');
+  }
+  final date = kind == AssemblyDocumentKind.minutes
+      ? recorded!.scheduledMeeting
+      : kind == AssemblyDocumentKind.attendance &&
+            attendanceMeeting == AssemblyMeeting.second
       ? assembly.secondMeeting ??
             (throw ArgumentError('Missing second meeting'))
       : assembly.firstMeeting;
@@ -50,6 +58,9 @@ Future<Uint8List> buildGeneralAssemblyPdf({
     assembly: assembly,
     kind: kind,
     date: date,
+    assemblyKind: kind == AssemblyDocumentKind.minutes
+        ? recorded!.kind
+        : assembly.kind,
     attendanceMeeting: attendanceMeeting,
   );
   template.doc.addPage(
@@ -58,16 +69,19 @@ Future<Uint8List> buildGeneralAssemblyPdf({
       margin: const pw.EdgeInsets.fromLTRB(42, 38, 42, 32),
       textDirection: copy.arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      maxPages:
-          GeneralAssembly.maxAgendaItems +
-          math.max(10, directory.apartments.length),
+      maxPages: kind == AssemblyDocumentKind.minutes
+          // MultiPage limits retries of an individual spanning widget. A
+          // deliberation may have thousands of very short lines.
+          ? AssemblyDeliberation.maxSummaryLength ~/ 20
+          : GeneralAssembly.maxAgendaItems +
+                math.max(10, directory.apartments.length),
       header: document.runningHeader,
       footer: document.footer,
       build: (_) => [
         document.header(),
         ...switch (kind) {
           AssemblyDocumentKind.invitation => document.invitation(presidentName),
-          AssemblyDocumentKind.minutes => document.minutes(),
+          AssemblyDocumentKind.minutes => document.minutes(recorded!),
           AssemblyDocumentKind.attendance => document.attendance(directory),
         },
       ],
@@ -84,6 +98,7 @@ class _AssemblyPdf {
     required this.assembly,
     required this.kind,
     required this.date,
+    required this.assemblyKind,
     required this.attendanceMeeting,
   });
 
@@ -93,13 +108,18 @@ class _AssemblyPdf {
   final GeneralAssembly assembly;
   final AssemblyDocumentKind kind;
   final DateTime date;
+  final GeneralAssemblyKind assemblyKind;
   final AssemblyMeeting attendanceMeeting;
 
   static final _whitespace = RegExp(r'\s+');
+  static final _extraBlankLines = RegExp(r'\n(?:[ \t\r]*\n){2,}');
 
   String get _title => copy.document(kind);
-  String get _identity =>
-      copy.t('اتحاد ملاك ${template.displayName}', 'Co-owners Association');
+  String get _identity => copy.t(
+    'اتحاد ملاك ${template.displayName}',
+    'Co-owners Association',
+    'ⵜⴰⵎⵓⵏⵜ ⵏ ⵉⵎⴰⵙⵙⵏ',
+  );
   bool get _isAttendance => kind == AssemblyDocumentKind.attendance;
 
   String _date(DateTime value) => DarJarDateFormat.yMMMd(value, copy.locale);
@@ -159,7 +179,7 @@ class _AssemblyPdf {
                     borderRadius: pw.BorderRadius.circular(4),
                   ),
                   child: _text(
-                    copy.title(assembly.kind),
+                    copy.title(assemblyKind),
                     size: 10,
                     bold: true,
                     color: _inkTeal,
@@ -217,7 +237,13 @@ class _AssemblyPdf {
       pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          _caption(copy.t('أُنشئ بواسطة دارجار', 'Created with DarJar')),
+          _caption(
+            copy.t(
+              'أُنشئ بواسطة دارجار',
+              'Created with DarJar',
+              'ⵉⵜⵜⵓⵙⴽⴰ ⵙ ⴷⴰⵔⵊⴰⵔ',
+            ),
+          ),
           _text(
             '${context.pageNumber} / ${context.pagesCount}',
             size: 9,
@@ -340,60 +366,133 @@ class _AssemblyPdf {
     ),
   ];
 
-  List<pw.Widget> minutes() => [
-    pw.Inseparable(
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          _schedule(),
-          pw.SizedBox(height: 9),
-          _fields([
-            copy.t('ساعة الافتتاح', 'Opening time'),
-            if (assembly.secondMeeting != null)
-              copy.t(
-                'الاجتماع المنعقد (الأول أو الثاني)',
-                'Meeting held (first or second)',
-              ),
-          ]),
-        ],
-      ),
-    ),
-    _group(copy.t('الحضور والنصاب', 'Attendance and quorum'), [
-      ..._attendanceCounts(),
-      pw.SizedBox(height: 9),
-      _choices(copy.t('النصاب القانوني', 'Quorum'), [
-        copy.t('مكتمل', 'Met'),
-        copy.t('غير مكتمل', 'Not met'),
+  List<pw.Widget> minutes(GeneralAssemblyMinutes minutes) {
+    final residence = normalizeResidenceName(residenceName);
+    final closed = minutes.closedOn!;
+    return [
+      _group(copy.meetingAttendance, [
+        _panel(
+          color: _wash,
+          children: [
+            _factRow([
+              (copy.meeting(minutes.meeting), _date(minutes.scheduledMeeting)),
+              (copy.openingTime, _time(minutes.openedOn)),
+              (copy.venue, minutes.venue),
+            ]),
+          ],
+        ),
+        pw.SizedBox(height: 8),
+        _factRow([
+          (copy.ownersTotal, '${minutes.totalOwners}'),
+          (copy.attendanceTotal, '${minutes.attendance}'),
+          (copy.quorum, copy.quorumValue(minutes.quorum!)),
+        ]),
       ]),
-      pw.SizedBox(height: 7),
-      _caption(
-        copy.t(
-          'تُرفق ورقة الحضور والوكالات عند الاقتضاء.',
-          'Attach the attendance sheet and applicable proxy forms.',
+      _group(copy.officers, [
+        _factRow([
+          (copy.chair, minutes.chair),
+          (copy.secretary, minutes.secretary),
+        ]),
+      ]),
+      for (var index = 0; index < minutes.deliberations.length; index++)
+        ..._recordedDeliberation(minutes.deliberations[index], index),
+      _group(copy.closing, [
+        _factRow([
+          (
+            copy.closingTime,
+            assemblyDate(closed) == assemblyDate(minutes.openedOn)
+                ? _time(closed)
+                : '${_date(closed)} • ${_time(closed)}',
+          ),
+          (copy.writtenOn, _date(minutes.writtenOn)),
+          (copy.writtenAt, minutes.writtenAt),
+        ]),
+        if (minutes.remarks.isNotEmpty) ...[
+          pw.SizedBox(height: 8),
+          _caption(copy.remarks),
+        ],
+      ]),
+      if (minutes.remarks.isNotEmpty) _flowingText(minutes.remarks),
+      pw.Inseparable(
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.SizedBox(height: 12),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Expanded(
+                  child: _signaturePair(
+                    chair: minutes.chair,
+                    secretary: minutes.secretary,
+                  ),
+                ),
+                if (residence.isNotEmpty) ...[
+                  pw.SizedBox(width: 14),
+                  residenceOfficialStamp(
+                    residenceName: residence,
+                    residenceAddress: template.addressLine,
+                  ),
+                ],
+              ],
+            ),
+          ],
         ),
       ),
-    ]),
-    _group(copy.t('مكتب الجمع العام', 'Meeting officers'), [
-      _fields([
-        copy.t('رئيس الجلسة', 'Chair'),
-        copy.t('كاتب المحضر', 'Secretary'),
-      ]),
-    ]),
-    ..._agenda(),
-    ..._notes(),
-    for (var i = 0; i < assembly.agenda.length; i++) _decision(i),
-    _group(copy.t('اختتام الجمع العام', 'Closing the general assembly'), [
-      _fields([
-        copy.t('ساعة اختتام الجلسة', 'Closing time'),
-        copy.t('مكان وتاريخ تحرير المحضر', 'Place and date of signing'),
-      ]),
-      pw.SizedBox(height: 12),
-      _caption(copy.t('ملاحظات ختامية', 'Closing remarks')),
-      for (var i = 0; i < 6; i++) _writingLine(),
-      pw.SizedBox(height: 14),
-      _signaturePair(),
-    ]),
-  ];
+    ];
+  }
+
+  List<pw.Widget> _recordedDeliberation(AssemblyDeliberation item, int index) =>
+      [
+        pw.Inseparable(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              if (index == 0)
+                _heading(copy.deliberations)
+              else
+                pw.SizedBox(height: 10),
+              _panel(
+                color: _wash,
+                padding: 8,
+                children: [
+                  _text('${index + 1}. ${item.title}', bold: true),
+                  pw.SizedBox(height: 3),
+                  _factRow([
+                    (copy.votingMethod, copy.method(item.method!)),
+                    (copy.outcome, copy.outcomeValue(item.outcome!)),
+                  ]),
+                  if (item.method == AssemblyVotingMethod.detailed) ...[
+                    pw.SizedBox(height: 5),
+                    _factRow([
+                      (copy.forVotes, '${item.forVotes}'),
+                      (copy.againstVotes, '${item.againstVotes}'),
+                      (copy.abstentions, '${item.abstentions}'),
+                    ]),
+                  ],
+                ],
+              ),
+              pw.SizedBox(height: 4),
+            ],
+          ),
+        ),
+        _flowingText(item.summary),
+      ];
+
+  pw.Widget _flowingText(String value) => _text(
+    value.replaceAll(_extraBlankLines, '\n\n'),
+    overflow: pw.TextOverflow.span,
+  );
+
+  pw.Widget _factRow(List<(String, String)> facts) => pw.Row(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: [
+      for (var index = 0; index < facts.length; index++) ...[
+        if (index > 0) pw.SizedBox(width: 10),
+        pw.Expanded(child: _labeledValue(facts[index].$1, facts[index].$2)),
+      ],
+    ],
+  );
 
   List<pw.Widget> _agenda() => [
     for (var i = 0; i < assembly.agenda.length; i++)
@@ -462,45 +561,6 @@ class _AssemblyPdf {
         ),
     ];
   }
-
-  pw.Widget _decision(int index) => pw.Inseparable(
-    child: pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      children: [
-        if (index == 0)
-          _heading(copy.t('المداولات والقرارات', 'Deliberations and decisions'))
-        else
-          pw.SizedBox(height: 9),
-        _panel(
-          padding: 10,
-          children: [
-            _agendaItem(index, bold: true),
-            pw.SizedBox(height: 5),
-            _caption(
-              copy.t(
-                'ملخص المداولات والقرار المتخذ',
-                'Deliberations and decision',
-              ),
-            ),
-            for (var line = 0; line < 5; line++) _writingLine(),
-            pw.SizedBox(height: 9),
-            _fields([
-              copy.t('الموافقون', 'Votes for'),
-              copy.t('المعارضون', 'Votes against'),
-              copy.t('الممتنعون', 'Abstentions'),
-              copy.t('الحصص المصوتة', 'Voting shares'),
-            ]),
-            pw.SizedBox(height: 8),
-            _choices(copy.t('النتيجة', 'Outcome'), [
-              copy.t('مصادق عليه', 'Approved'),
-              copy.t('غير مصادق عليه', 'Rejected'),
-              copy.t('مؤجل', 'Deferred'),
-            ]),
-          ],
-        ),
-      ],
-    ),
-  );
 
   List<pw.Widget> attendance(ResidenceMembersData directory) => [
     _schedule(),
@@ -627,12 +687,12 @@ class _AssemblyPdf {
     ]),
   ];
 
-  pw.Widget _signaturePair() => pw.Row(
+  pw.Widget _signaturePair({String? chair, String? secretary}) => pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
-      pw.Expanded(child: _signatureCard(copy.t('رئيس الجلسة', 'Chair'))),
+      pw.Expanded(child: _signatureCard(copy.chair, name: chair)),
       pw.SizedBox(width: 10),
-      pw.Expanded(child: _signatureCard(copy.t('كاتب المحضر', 'Secretary'))),
+      pw.Expanded(child: _signatureCard(copy.secretary, name: secretary)),
     ],
   );
 
@@ -649,7 +709,7 @@ class _AssemblyPdf {
         _writingLine(height: 13),
       ],
       pw.SizedBox(height: 7),
-      _caption(copy.t('التوقيع', 'Signature')),
+      _caption(copy.signature),
       _writingLine(height: 23),
     ],
   );
@@ -690,29 +750,6 @@ class _AssemblyPdf {
           ),
         ),
       ],
-    ],
-  );
-
-  pw.Widget _choices(String label, List<String> choices) => pw.Row(
-    children: [
-      _text(label, size: 9.5, bold: true, color: _inkTeal),
-      pw.SizedBox(width: 12),
-      for (final choice in choices)
-        pw.Expanded(
-          child: pw.Row(
-            children: [
-              pw.Container(
-                width: 9,
-                height: 9,
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: _writingRule, width: 0.8),
-                ),
-              ),
-              pw.SizedBox(width: 5),
-              pw.Expanded(child: _text(choice, size: 9.5)),
-            ],
-          ),
-        ),
     ],
   );
 
@@ -760,10 +797,12 @@ class _AssemblyPdf {
     bool bold = false,
     bool center = false,
     bool tight = false,
+    pw.TextOverflow? overflow,
     PdfColor color = reportInk,
   }) => pw.Text(
     value,
     tightBounds: tight,
+    overflow: overflow,
     textDirection: Bidi.startsWithRtl(value)
         ? pw.TextDirection.rtl
         : pw.TextDirection.ltr,

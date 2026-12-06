@@ -1,4 +1,8 @@
+import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart';
+
 enum GeneralAssemblyKind { ordinary, extraordinary }
+
+enum AssemblyMeeting { first, second }
 
 class GeneralAssembly {
   GeneralAssembly({
@@ -9,6 +13,7 @@ class GeneralAssembly {
     required this.venue,
     required List<String> agenda,
     this.notes = '',
+    this.minutes,
   }) : agenda = List.unmodifiable(agenda);
 
   static const maxAgendaItems = 20;
@@ -26,4 +31,10 @@ class GeneralAssembly {
   final String venue;
   final List<String> agenda;
   final String notes;
+  final GeneralAssemblyMinutes? minutes;
+
+  DateTime? meetingDate(AssemblyMeeting meeting) => switch (meeting) {
+    AssemblyMeeting.first => firstMeeting,
+    AssemblyMeeting.second => secondMeeting,
+  };
 }

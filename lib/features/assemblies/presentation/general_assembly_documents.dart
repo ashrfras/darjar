@@ -4,6 +4,7 @@ import 'package:darjar/app/localization/generated/app_localizations.dart';
 import 'package:darjar/app/theme/app_spacing.dart';
 import 'package:darjar/core/widgets/darjar_card.dart';
 import 'package:darjar/features/assemblies/domain/general_assembly.dart';
+import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_pdf.dart';
 import 'package:darjar/features/auth/data/auth_repository.dart';
@@ -17,71 +18,67 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
-class GeneralAssemblyDocuments extends ConsumerStatefulWidget {
-  const GeneralAssemblyDocuments({
+class GeneralAssemblyPreparation extends ConsumerStatefulWidget {
+  const GeneralAssemblyPreparation({
     required this.copy,
     required this.residence,
     required this.assembly,
+    required this.onAnnounce,
     super.key,
   });
 
   final AssemblyCopy copy;
   final UserResidence residence;
   final GeneralAssembly assembly;
+  final VoidCallback? onAnnounce;
 
   @override
-  ConsumerState<GeneralAssemblyDocuments> createState() =>
-      _GeneralAssemblyDocumentsState();
+  ConsumerState<GeneralAssemblyPreparation> createState() =>
+      _GeneralAssemblyPreparationState();
 }
 
-class _GeneralAssemblyDocumentsState
-    extends ConsumerState<GeneralAssemblyDocuments> {
+class _GeneralAssemblyPreparationState
+    extends ConsumerState<GeneralAssemblyPreparation> {
   bool _busy = false;
 
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
-    return DarJarCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.large,
-              AppSpacing.large,
-              AppSpacing.large,
-              AppSpacing.small,
-            ),
-            child: Text(
-              copy.t('وثائق الجمع العام', 'Assembly documents'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-          if (_busy) const LinearProgressIndicator(),
-          _documentTile(AssemblyDocumentKind.invitation, Icons.mail_outline),
-          const Divider(height: 1),
-          _documentTile(
-            AssemblyDocumentKind.minutes,
-            Icons.description_outlined,
-          ),
-          const Divider(height: 1),
-          _documentTile(
-            AssemblyDocumentKind.attendance,
-            Icons.list_alt_outlined,
-          ),
-        ],
-      ),
+    return AssemblyActionSection(
+      title: copy.preparation,
+      busy: _busy,
+      actions: [
+        _documentTile(
+          AssemblyDocumentKind.invitation,
+          Icons.mail_outline,
+          copy.invitationHint,
+        ),
+        _documentTile(
+          AssemblyDocumentKind.attendance,
+          Icons.list_alt_outlined,
+          copy.attendanceHint,
+        ),
+        ListTile(
+          enabled: !_busy && widget.onAnnounce != null,
+          leading: const Icon(Icons.campaign_outlined),
+          title: Text(copy.notify),
+          subtitle: Text(copy.notifyHint),
+          trailing: const Icon(Icons.navigate_next),
+          onTap: _busy ? null : widget.onAnnounce,
+        ),
+      ],
     );
   }
 
-  Widget _documentTile(AssemblyDocumentKind kind, IconData icon) => ListTile(
-    enabled: !_busy,
-    leading: Icon(icon),
-    title: Text(widget.copy.document(kind)),
-    trailing: const Icon(Icons.picture_as_pdf_outlined),
-    onTap: _busy ? null : () => _generate(kind),
-  );
+  Widget _documentTile(AssemblyDocumentKind kind, IconData icon, String hint) =>
+      ListTile(
+        enabled: !_busy,
+        leading: Icon(icon),
+        title: Text(widget.copy.document(kind)),
+        subtitle: Text(hint),
+        trailing: const Icon(Icons.picture_as_pdf_outlined),
+        onTap: _busy ? null : () => _generate(kind),
+      );
 
   Future<void> _generate(AssemblyDocumentKind kind) async {
     if (_busy) return;
@@ -99,11 +96,7 @@ class _GeneralAssemblyDocumentsState
 
     setState(() => _busy = true);
     try {
-      var directory = ResidenceMembersData.empty;
-      if (kind == AssemblyDocumentKind.invitation ||
-          kind == AssemblyDocumentKind.attendance) {
-        directory = await ref.refresh(residenceDirectoryProvider.future);
-      }
+      final directory = await ref.refresh(residenceDirectoryProvider.future);
       if (!mounted || !_canOpen(residence.id)) return;
       final president = residencePresidentMember(residence, directory);
       final bytes = await buildGeneralAssemblyPdf(
@@ -119,29 +112,14 @@ class _GeneralAssemblyDocumentsState
             : null,
       );
       if (!mounted || !_canOpen(residence.id)) return;
-      final date = meeting == AssemblyMeeting.first
-          ? assembly.firstMeeting
-          : assembly.secondMeeting!;
-      final datePart = date.toIso8601String().substring(0, 10);
-      final title = [
-        copy.document(kind),
-        if (isAttendance) copy.meeting(meeting),
-        datePart,
-      ].join(' • ');
-      await showDialog<void>(
+      await _showAssemblyPreview(
         context: context,
-        builder: (_) => _DocumentPreview(
-          copy: copy,
-          residenceId: residence.id,
-          title: title,
-          filename: [
-            'darjar-assembly',
-            kind.name,
-            if (isAttendance) meeting.name,
-            '$datePart.pdf',
-          ].join('-'),
-          bytes: bytes,
-        ),
+        copy: copy,
+        residence: residence,
+        kind: kind,
+        date: assembly.meetingDate(meeting)!,
+        bytes: bytes,
+        meeting: isAttendance ? meeting : null,
       );
     } catch (_) {
       if (mounted) {
@@ -158,6 +136,102 @@ class _GeneralAssemblyDocumentsState
     final residence = ref.read(residenceContextProvider).value?.activeResidence;
     return residence?.id == id && residence?.canManageResidence == true;
   }
+}
+
+class AssemblyActionSection extends StatelessWidget {
+  const AssemblyActionSection({
+    required this.title,
+    required this.actions,
+    this.busy = false,
+    super.key,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => DarJarCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.large,
+            AppSpacing.large,
+            AppSpacing.large,
+            AppSpacing.small,
+          ),
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        for (var index = 0; index < actions.length; index++) ...[
+          if (index > 0) const Divider(height: 1),
+          actions[index],
+        ],
+      ],
+    ),
+  );
+}
+
+Future<void> showGeneralAssemblyMinutesPreview({
+  required BuildContext context,
+  required AssemblyCopy copy,
+  required UserResidence residence,
+  required GeneralAssembly assembly,
+  required GeneralAssemblyMinutes minutes,
+  required bool Function() canOpen,
+}) async {
+  if (!canOpen()) return;
+  final bytes = await buildGeneralAssemblyPdf(
+    assembly: assembly,
+    residence: residence,
+    directory: ResidenceMembersData.empty,
+    copy: copy,
+    kind: AssemblyDocumentKind.minutes,
+    minutes: minutes,
+  );
+  if (!context.mounted || !canOpen()) return;
+  await _showAssemblyPreview(
+    context: context,
+    copy: copy,
+    residence: residence,
+    kind: AssemblyDocumentKind.minutes,
+    date: minutes.scheduledMeeting,
+    bytes: bytes,
+  );
+}
+
+Future<void> _showAssemblyPreview({
+  required BuildContext context,
+  required AssemblyCopy copy,
+  required UserResidence residence,
+  required AssemblyDocumentKind kind,
+  required DateTime date,
+  required Uint8List bytes,
+  AssemblyMeeting? meeting,
+}) {
+  final datePart = date.toIso8601String().substring(0, 10);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _DocumentPreview(
+      copy: copy,
+      residenceId: residence.id,
+      title: [
+        copy.document(kind),
+        if (meeting != null) copy.meeting(meeting),
+        datePart,
+      ].join(' • '),
+      filename: [
+        'darjar-assembly',
+        kind.name,
+        if (meeting != null) meeting.name,
+        '$datePart.pdf',
+      ].join('-'),
+      bytes: bytes,
+    ),
+  );
 }
 
 class _AttendanceMeetingDialog extends StatefulWidget {
@@ -182,7 +256,9 @@ class _AttendanceMeetingDialogState extends State<_AttendanceMeetingDialog> {
       content: DropdownButtonFormField<AssemblyMeeting>(
         initialValue: _meeting,
         isExpanded: true,
-        decoration: InputDecoration(labelText: copy.t('الاجتماع', 'Meeting')),
+        decoration: InputDecoration(
+          labelText: copy.t('الاجتماع', 'Meeting', 'ⴰⴳⵔⴰⵡ'),
+        ),
         items: [
           for (final meeting in AssemblyMeeting.values)
             DropdownMenuItem(
@@ -199,7 +275,9 @@ class _AttendanceMeetingDialogState extends State<_AttendanceMeetingDialog> {
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_meeting),
-          child: Text(copy.t('توليد ومعاينة', 'Generate and preview')),
+          child: Text(
+            copy.t('توليد ومعاينة', 'Generate and preview', 'ⵙⵙⵓⴼⵖ ⴷ ⵙⵙⴽⵏ'),
+          ),
         ),
       ],
     );
@@ -292,16 +370,13 @@ class _DocumentPreviewState extends ConsumerState<_DocumentPreview> {
                               label: Text(
                                 _saved
                                     ? l10n.documentUploaded
-                                    : copy.t(
-                                        'حفظ في وثائق الإقامة',
-                                        'Save to residence documents',
-                                      ),
+                                    : copy.saveInDocuments,
                               ),
                             ),
                           ),
                           const SizedBox(width: AppSpacing.xSmall),
                           Tooltip(
-                            message: copy.t('مشاركة', 'Share'),
+                            message: copy.share,
                             child: FilledButton.tonal(
                               key: _shareButton,
                               onPressed: _busy ? null : () => _run(_share),

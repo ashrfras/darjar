@@ -1530,12 +1530,107 @@ service cloud.firestore {
             && validAgendaItem(agenda, 19);
         }
 
+        function validMinutesCount(value) {
+          return value is int && value >= 0 && value <= 999999;
+        }
+
+        function deliberationMatchesAgenda(items, agenda, index) {
+          return items.size() <= index || items[index].title == agenda[index];
+        }
+
+        // The editor and repository validate the contents of each deliberation.
+        // Keep the positional check within the rules budget for a 20-item agenda.
+        function deliberationsMatchAgenda(items, agenda) {
+          return items is list && items.size() == agenda.size()
+            && deliberationMatchesAgenda(items, agenda, 0)
+            && deliberationMatchesAgenda(items, agenda, 1)
+            && deliberationMatchesAgenda(items, agenda, 2)
+            && deliberationMatchesAgenda(items, agenda, 3)
+            && deliberationMatchesAgenda(items, agenda, 4)
+            && deliberationMatchesAgenda(items, agenda, 5)
+            && deliberationMatchesAgenda(items, agenda, 6)
+            && deliberationMatchesAgenda(items, agenda, 7)
+            && deliberationMatchesAgenda(items, agenda, 8)
+            && deliberationMatchesAgenda(items, agenda, 9)
+            && deliberationMatchesAgenda(items, agenda, 10)
+            && deliberationMatchesAgenda(items, agenda, 11)
+            && deliberationMatchesAgenda(items, agenda, 12)
+            && deliberationMatchesAgenda(items, agenda, 13)
+            && deliberationMatchesAgenda(items, agenda, 14)
+            && deliberationMatchesAgenda(items, agenda, 15)
+            && deliberationMatchesAgenda(items, agenda, 16)
+            && deliberationMatchesAgenda(items, agenda, 17)
+            && deliberationMatchesAgenda(items, agenda, 18)
+            && deliberationMatchesAgenda(items, agenda, 19);
+        }
+
+        function validMinutesClock(minute) {
+          return minute is int && minute >= 0 && minute < 1440;
+        }
+
+        function validMinutesClosing(minutes) {
+          let dayMillis = 86400000;
+          let scheduled = minutes.scheduledMeeting.toMillis();
+          let day = scheduled - ((scheduled % dayMillis + dayMillis) % dayMillis);
+          let closed = day + minutes.closingMinute * 60000
+            + (minutes.closingMinute < minutes.openingMinute ? dayMillis : 0);
+          // Meeting timestamps encode residence wall time. Morocco may be one hour ahead of UTC.
+          let latest = request.time.toMillis() + 3600000;
+          let written = minutes.writtenOn.toMillis();
+          return closed <= latest
+            && written <= latest && written >= closed - ((closed % dayMillis + dayMillis) % dayMillis);
+        }
+
+        function validCompletedMinutes(minutes) {
+          return minutes.confirmedHeld
+            && minutes.totalOwners > 0 && minutes.attendance is int
+            && minutes.quorum in ['met', 'notMet']
+            && minutes.chair.matches('(?s).*[^[:space:]].*')
+            && minutes.secretary.matches('(?s).*[^[:space:]].*')
+            && minutes.writtenAt.matches('(?s).*[^[:space:]].*')
+            && minutes.closingMinute is int && validMinutesClosing(minutes);
+        }
+
+        function validMinutesUpdate(data, previous) {
+          let minutes = data.minutes;
+          let complete = minutes.status == 'completed';
+          let fields = [
+            'revision', 'status', 'kind', 'meeting', 'scheduledMeeting', 'venue',
+            'confirmedHeld', 'openingMinute', 'totalOwners', 'attendance', 'quorum',
+            'chair', 'secretary', 'deliberations', 'closingMinute',
+            'writtenAt', 'writtenOn', 'remarks'
+          ];
+          return minutes is map
+            && minutes.keys().hasOnly(fields) && minutes.keys().hasAll(fields)
+            && minutes.revision is int && minutes.revision == previous.get('revision', 0) + 1
+            && minutes.status in ['draft', 'completed']
+            && minutes.kind == data.kind && minutes.venue == data.venue
+            && minutes.scheduledMeeting is timestamp
+            && ((minutes.meeting == 'first' && minutes.scheduledMeeting == data.firstMeeting)
+              || (minutes.meeting == 'second' && minutes.scheduledMeeting == data.secondMeeting))
+            && minutes.confirmedHeld is bool
+            && validMinutesClock(minutes.openingMinute)
+            && (minutes.closingMinute == null || validMinutesClock(minutes.closingMinute))
+            && (minutes.totalOwners == null || validMinutesCount(minutes.totalOwners))
+            && (minutes.attendance == null || validMinutesCount(minutes.attendance))
+            && (minutes.totalOwners == null || minutes.attendance == null
+              || minutes.attendance <= minutes.totalOwners)
+            && minutes.quorum in [null, 'met', 'notMet']
+            && minutes.chair is string && minutes.chair.size() <= 120
+            && minutes.secretary is string && minutes.secretary.size() <= 120
+            && minutes.writtenAt is string && minutes.writtenAt.size() <= 160
+            && minutes.writtenOn is timestamp && minutes.writtenOn.toMillis() % 86400000 == 0
+            && minutes.remarks is string && minutes.remarks.size() <= 3000
+            && (!complete || validCompletedMinutes(minutes))
+            && deliberationsMatchAgenda(minutes.deliberations, data.agenda);
+        }
+
         function validAssembly(data) {
           let fields = [
             'kind', 'firstMeeting', 'secondMeeting', 'venue',
             'agenda', 'notes', 'createdAt', 'updatedAt'
           ];
-          return data.keys().hasOnly(fields) && data.keys().hasAll(fields)
+          return data.keys().hasOnly(fields.concat(['minutes'])) && data.keys().hasAll(fields)
             && data.kind in ['ordinary', 'extraordinary']
             && data.firstMeeting is timestamp
             && (data.secondMeeting == null || (
@@ -1550,11 +1645,18 @@ service cloud.firestore {
         allow read: if canManageResidence(residenceId);
         allow create: if canManageResidence(residenceId)
           && validAssembly(request.resource.data)
+          && !request.resource.data.keys().hasAny(['minutes'])
           && request.resource.data.createdAt == request.time;
         allow update: if canManageResidence(residenceId)
-          && validAssembly(request.resource.data)
-          && request.resource.data.createdAt == resource.data.createdAt;
-        // Used by the existing president-only residence reset.
+          && (
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['minutes', 'updatedAt'])
+              && request.resource.data.updatedAt == request.time
+              && validMinutesUpdate(request.resource.data, resource.data.get('minutes', {})))
+            || (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['minutes'])
+              && validAssembly(request.resource.data)
+              && request.resource.data.createdAt == resource.data.createdAt)
+          );
+        // Also used by the president-only residence reset.
         allow delete: if canManageResidence(residenceId)
           && get(memberPath(residenceId, request.auth.uid)).data.role in ['president', 'owner'];
       }

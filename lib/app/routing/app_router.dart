@@ -434,6 +434,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '${AppRoutes.generalAssemblies}/:assemblyId/minutes',
+            builder: (context, state) => GeneralAssembliesPage(
+              assemblyId: state.pathParameters['assemblyId']!,
+              view: GeneralAssemblyView.minutes,
+            ),
+          ),
+          GoRoute(
             path: AppRoutes.reports,
             builder: (context, state) => const ResidenceReportsPage(),
           ),

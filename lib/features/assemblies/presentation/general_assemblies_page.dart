@@ -9,6 +9,7 @@ import 'package:darjar/features/assemblies/domain/general_assembly.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_documents.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_form.dart';
+import 'package:darjar/features/assemblies/presentation/general_assembly_minutes_form.dart';
 import 'package:darjar/features/community/presentation/create_post_page.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/data/residence_members_repository.dart';
@@ -17,9 +18,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-enum GeneralAssemblyView { list, create, details, edit, announce }
+enum GeneralAssemblyView { list, create, details, edit, announce, minutes }
 
-class GeneralAssembliesPage extends ConsumerWidget {
+class GeneralAssembliesPage extends ConsumerStatefulWidget {
   const GeneralAssembliesPage({
     this.assemblyId,
     this.view = GeneralAssemblyView.list,
@@ -30,7 +31,16 @@ class GeneralAssembliesPage extends ConsumerWidget {
   final GeneralAssemblyView view;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GeneralAssembliesPage> createState() =>
+      _GeneralAssembliesPageState();
+}
+
+class _GeneralAssembliesPageState extends ConsumerState<GeneralAssembliesPage> {
+  bool _deleting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.view;
     final copy = AssemblyCopy(Localizations.localeOf(context).languageCode);
     final scope = ref.watch(residenceContextProvider);
     final residence = scope.value?.activeResidence;
@@ -76,7 +86,7 @@ class GeneralAssembliesPage extends ConsumerWidget {
       );
     }
 
-    final id = assemblyId!;
+    final id = widget.assemblyId!;
     final detailsPath = AppRoutes.generalAssembly(id);
     final canAnnounce = scope.value!.residences.any(
       (memberResidence) => memberResidence.id == residence.id,
@@ -91,7 +101,9 @@ class GeneralAssembliesPage extends ConsumerWidget {
           return _AssemblyLayout(
             title: copy.assemblies,
             back: AppRoutes.generalAssemblies,
-            body: Text(copy.unavailable),
+            body: _deleting
+                ? const Center(child: CircularProgressIndicator())
+                : Text(copy.unavailable),
           );
         }
         if (view == GeneralAssemblyView.announce) {
@@ -110,6 +122,15 @@ class GeneralAssembliesPage extends ConsumerWidget {
             back: detailsPath,
           );
         }
+        if (view == GeneralAssemblyView.minutes) {
+          return GeneralAssemblyMinutesForm(
+            key: ValueKey((residence.id, id)),
+            residence: residence,
+            assembly: value,
+            copy: copy,
+            back: detailsPath,
+          );
+        }
         return _AssemblyLayout(
           title: copy.title(value.kind),
           back: AppRoutes.generalAssemblies,
@@ -119,6 +140,11 @@ class GeneralAssembliesPage extends ConsumerWidget {
             residence: residence,
             assembly: value,
             onEdit: () => context.push('$detailsPath/edit'),
+            onEditMinutes: () => context.push('$detailsPath/minutes'),
+            deleting: _deleting,
+            onDelete: _canDelete(residence)
+                ? () => _confirmDeletion(copy, residence.id, id)
+                : null,
             onAnnounce: canAnnounce
                 ? () => context.push('$detailsPath/announce')
                 : null,
@@ -136,6 +162,67 @@ class GeneralAssembliesPage extends ConsumerWidget {
         body: const Center(child: CircularProgressIndicator()),
       ),
     );
+  }
+
+  // Match the membership roles that may delete in Firestore.
+  bool _canDelete(UserResidence? residence) =>
+      residence?.canManageResidence == true &&
+      (residence?.role == 'president' || residence?.role == 'owner');
+
+  Future<void> _confirmDeletion(
+    AssemblyCopy copy,
+    String residenceId,
+    String assemblyId,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: Text(copy.deleteAssembly),
+          content: Text(copy.confirmDeleteAssembly),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.delete),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted || _deleting) return;
+    final active = ref.read(residenceContextProvider).value?.activeResidence;
+    if (active?.id != residenceId || !_canDelete(active)) return;
+
+    setState(() => _deleting = true);
+    try {
+      await ref
+          .read(generalAssemblyRepositoryProvider)
+          .delete(residenceId, assemblyId);
+      if (mounted &&
+          ModalRoute.isCurrentOf(context) != false &&
+          ref.read(residenceContextProvider).value?.activeResidence?.id ==
+              residenceId) {
+        context.go(AppRoutes.generalAssemblies);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(copy.error)));
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
   }
 
   CommunityEventDraft _announcement(
@@ -158,12 +245,14 @@ class GeneralAssembliesPage extends ConsumerWidget {
         copy.t(
           'ندعو الملاك المشتركين إلى حضور الجمع العام.',
           'Co-owners are invited to attend the general assembly.',
+          'ⵏⵖⵔⴰ ⵉ ⵉⵎⴰⵙⵙⵏ ⴰⴷ ⴷ ⴷⴷⵓⵏ ⵖⵔ ⵓⴳⵔⴰⵡ ⴰⵎⴰⵜⴰⵢ.',
         ),
         '${copy.agenda}\n$numberedAgenda',
         if (second != null)
           copy.t(
             'إذا لم يكتمل النصاب، يُعقد الاجتماع الثاني يوم ${copy.dateTime(second)}.',
             'If quorum is not met, the second meeting is scheduled for ${copy.dateTime(second)}.',
+            'ⵎⵛ ⵓⵔ ⵉⴽⵎⵉⵍ ⵓⵎⴹⴰⵏ ⴰⵣⵔⴼⴰⵏ, ⴰⴷ ⵉⴳ ⵓⴳⵔⴰⵡ ⵡⵉⵙ ⵙⵉⵏ ⴳ ${copy.dateTime(second)}.',
           ),
         if (assembly.notes.isNotEmpty) assembly.notes,
       ].join('\n\n'),
@@ -237,7 +326,11 @@ class _AssemblyList extends StatelessWidget {
     if (assemblies.isEmpty) {
       return DarJarCard(
         child: Text(
-          copy.t('لا توجد جموع عامة بعد.', 'No general assemblies yet.'),
+          copy.t(
+            'لا توجد جموع عامة بعد.',
+            'No general assemblies yet.',
+            'ⵓⵔ ⵉⵍⵍⵉ ⵓⴳⵔⴰⵡ ⴰⵎⴰⵜⴰⵢ ⵙⴳⵓ ⴷⵖⵉ.',
+          ),
         ),
       );
     }
@@ -259,11 +352,15 @@ class _AssemblyList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (upcoming.isNotEmpty)
-          _section(context, copy.t('المقبلة', 'Upcoming'), upcoming),
+          _section(context, copy.t('المقبلة', 'Upcoming', 'ⵉⴷⴷⴰⵏ'), upcoming),
         if (upcoming.isNotEmpty && past.isNotEmpty)
           const SizedBox(height: AppSpacing.large),
         if (past.isNotEmpty)
-          _section(context, copy.t('السابقة', 'Past'), past.reversed.toList()),
+          _section(
+            context,
+            copy.t('السابقة', 'Past', 'ⵉⵣⵔⵉⵏ'),
+            past.reversed.toList(),
+          ),
       ],
     );
   }
@@ -301,13 +398,16 @@ class _AssemblyList extends StatelessWidget {
   );
 }
 
-class _AssemblyDetails extends ConsumerWidget {
+class _AssemblyDetails extends ConsumerStatefulWidget {
   const _AssemblyDetails({
     required this.copy,
     required this.residence,
     required this.assembly,
     required this.onAnnounce,
     required this.onEdit,
+    required this.onEditMinutes,
+    required this.deleting,
+    required this.onDelete,
     super.key,
   });
 
@@ -316,9 +416,22 @@ class _AssemblyDetails extends ConsumerWidget {
   final GeneralAssembly assembly;
   final VoidCallback? onAnnounce;
   final VoidCallback onEdit;
+  final VoidCallback onEditMinutes;
+  final bool deleting;
+  final VoidCallback? onDelete;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AssemblyDetails> createState() => _AssemblyDetailsState();
+}
+
+class _AssemblyDetailsState extends ConsumerState<_AssemblyDetails> {
+  bool _openingMinutes = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final residence = widget.residence;
+    final assembly = widget.assembly;
     final directory = ref.watch(residenceDirectoryProvider);
     final data = directory.value;
     final president = data == null
@@ -364,38 +477,116 @@ class _AssemblyDetails extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.large),
-        GeneralAssemblyDocuments(
+        GeneralAssemblyPreparation(
           copy: copy,
           residence: residence,
           assembly: assembly,
+          onAnnounce: widget.onAnnounce,
         ),
         const SizedBox(height: AppSpacing.large),
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: onAnnounce == null
-                    ? null
-                    : DarJarButton(
-                        label: copy.announce,
-                        icon: Icons.campaign_outlined,
-                        onPressed: onAnnounce,
-                      ),
+        _minutesSection(copy),
+        const SizedBox(height: AppSpacing.large),
+        AssemblyActionSection(
+          title: copy.additionalActions,
+          busy: widget.deleting,
+          actions: [
+            ListTile(
+              enabled: !widget.deleting,
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(copy.editDetails),
+              trailing: const Icon(Icons.navigate_next),
+              onTap: widget.deleting ? null : widget.onEdit,
+            ),
+            if (widget.onDelete != null)
+              ListTile(
+                enabled: !widget.deleting,
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: Text(copy.deleteAssembly),
+                textColor: Theme.of(context).colorScheme.error,
+                iconColor: Theme.of(context).colorScheme.error,
+                onTap: widget.deleting ? null : widget.onDelete,
               ),
-            ),
-            const SizedBox(width: AppSpacing.small),
-            DarJarButton(
-              key: const Key('edit-general-assembly-button'),
-              label: AppLocalizations.of(context).edit,
-              icon: Icons.edit_outlined,
-              variant: DarJarButtonVariant.secondary,
-              onPressed: onEdit,
-            ),
           ],
         ),
       ],
     );
+  }
+
+  Widget _minutesSection(AssemblyCopy copy) {
+    final minutes = widget.assembly.minutes;
+    final completed = minutes?.isCompleted == true;
+    return AssemblyActionSection(
+      title: copy.document(AssemblyDocumentKind.minutes),
+      busy: _openingMinutes,
+      actions: [
+        ListTile(
+          enabled: !_openingMinutes,
+          leading: Icon(
+            completed ? Icons.description_outlined : Icons.edit_note,
+          ),
+          title: Text(
+            completed
+                ? copy.previewMinutes
+                : minutes == null
+                ? copy.prepareMinutes
+                : copy.resumeMinutes,
+          ),
+          subtitle: Text(
+            completed
+                ? copy.minutesReady
+                : minutes == null
+                ? copy.prepareHint
+                : copy.draftSaved,
+          ),
+          trailing: Icon(
+            completed ? Icons.picture_as_pdf_outlined : Icons.navigate_next,
+          ),
+          onTap: _openingMinutes
+              ? null
+              : completed
+              ? _previewMinutes
+              : widget.onEditMinutes,
+        ),
+        if (completed)
+          ListTile(
+            enabled: !_openingMinutes,
+            leading: const Icon(Icons.edit_outlined),
+            title: Text(copy.editMinutes),
+            trailing: const Icon(Icons.navigate_next),
+            onTap: _openingMinutes ? null : widget.onEditMinutes,
+          ),
+      ],
+    );
+  }
+
+  Future<void> _previewMinutes() async {
+    if (_openingMinutes || !_canOpenMinutes()) return;
+    setState(() => _openingMinutes = true);
+    try {
+      await showGeneralAssemblyMinutesPreview(
+        context: context,
+        copy: widget.copy,
+        residence: widget.residence,
+        assembly: widget.assembly,
+        minutes: widget.assembly.minutes!,
+        canOpen: _canOpenMinutes,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(widget.copy.error)));
+      }
+    } finally {
+      if (mounted) setState(() => _openingMinutes = false);
+    }
+  }
+
+  bool _canOpenMinutes() {
+    if (!mounted) return false;
+    final active = ref.read(residenceContextProvider).value?.activeResidence;
+    return active?.id == widget.residence.id &&
+        active?.canManageResidence == true;
   }
 
   Widget _detail(String label, String value) => Padding(
