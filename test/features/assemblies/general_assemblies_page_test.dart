@@ -122,66 +122,87 @@ void main() {
     expect(headerAction, findsOneWidget);
   });
 
-  testWidgets(
-    'preparation groups the announcement and only attendance asks for a meeting',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 560);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      await _pumpAssemblies(tester, initialView: GeneralAssemblyView.details);
+  testWidgets('each attendance preview requests only the apartment count', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 560);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    _mockPdfPreview(tester);
+    var directoryReads = 0;
+    final countedResidences = <String>[];
+    await _pumpAssemblies(
+      tester,
+      initialView: GeneralAssemblyView.details,
+      onDirectoryRead: () => directoryReads++,
+      countApartments: (residenceId) async {
+        countedResidences.add(residenceId);
+        return 14 * countedResidences.length;
+      },
+    );
 
-      final invitation = find.ancestor(
-        of: find.text('استدعاء الجمع العام'),
-        matching: find.byType(ListTile),
-      );
-      expect(invitation, findsOneWidget);
-      expect(tester.widget<ListTile>(invitation).subtitle, isA<Text>());
-      expect(find.text('وثائق الجمع العام'), findsNothing);
-      expect(find.text('التحضير للجمع العام'), findsOneWidget);
-      expect(find.text('إشعار السكان'), findsOneWidget);
-      expect(find.text('إعداد المحضر'), findsOneWidget);
-      final attendance = find.text('ورقة الحضور');
+    final invitation = find.ancestor(
+      of: find.text('استدعاء الجمع العام'),
+      matching: find.byType(ListTile),
+    );
+    expect(invitation, findsOneWidget);
+    expect(tester.widget<ListTile>(invitation).subtitle, isA<Text>());
+    expect(find.text('وثائق الجمع العام'), findsNothing);
+    expect(find.text('التحضير للجمع العام'), findsOneWidget);
+    expect(find.text('إشعار السكان'), findsOneWidget);
+    expect(find.text('إعداد المحضر'), findsOneWidget);
+    final attendance = find.text('ورقة الحضور');
+    expect(attendance, findsOneWidget);
+    final initialDirectoryReads = directoryReads;
+    for (var i = 0; i < 2; i++) {
       await tester.ensureVisible(attendance);
-      await tester.tap(attendance);
-      await tester.pumpAndSettle();
-      final meeting = find.byType(DropdownButtonFormField<AssemblyMeeting>);
-      expect(meeting, findsOneWidget);
-      await tester.tap(meeting);
-      await tester.pumpAndSettle();
-      expect(find.text('الاجتماع الثاني').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('الاجتماع الثاني').hitTestable());
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('إلغاء'));
-      await tester.pumpAndSettle();
-
-      final edit = find.text('تعديل تفاصيل الجمع العام');
-      expect(find.text('إجراءات إضافية'), findsOneWidget);
-      expect(find.text('حذف الجمع العام'), findsNothing);
+      // Asset loading runs outside the widget test's simulated clock.
+      await tester.runAsync(() async {
+        await tester.tap(attendance);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(
-        find.byKey(const Key('edit-general-assembly-button')),
+        find.byType(DropdownButtonFormField<AssemblyMeeting>),
         findsNothing,
       );
-      await tester.ensureVisible(edit);
-      expect(
-        tester.getCenter(edit).dy,
-        greaterThan(tester.getCenter(find.text('محضر الجمع العام')).dy),
-      );
-      await tester.tap(edit);
+      expect(find.text('حفظ في وثائق الإقامة'), findsOneWidget);
+      expect(find.byIcon(Icons.ios_share_rounded), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byType(CloseButton));
+        await tester.pump(const Duration(milliseconds: 300));
+        await Future<void>.delayed(Duration.zero);
+      });
       await tester.pumpAndSettle();
+    }
+    expect(directoryReads, initialDirectoryReads);
+    expect(countedResidences, ['residence', 'residence']);
 
-      final save = find.byKey(const Key('save-general-assembly-button'));
-      expect(save.hitTestable(), findsOneWidget);
-      final before = tester.getCenter(save);
-      await tester.drag(
-        find.byType(SingleChildScrollView),
-        const Offset(0, -450),
-      );
-      await tester.pumpAndSettle();
-      expect(save.hitTestable(), findsOneWidget);
-      expect(tester.getCenter(save), before);
-    },
-  );
+    final edit = find.text('تعديل تفاصيل الجمع العام');
+    expect(find.text('إجراءات إضافية'), findsOneWidget);
+    expect(find.text('حذف الجمع العام'), findsNothing);
+    expect(find.byKey(const Key('edit-general-assembly-button')), findsNothing);
+    await tester.ensureVisible(edit);
+    expect(
+      tester.getCenter(edit).dy,
+      greaterThan(tester.getCenter(find.text('محضر الجمع العام')).dy),
+    );
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+
+    final save = find.byKey(const Key('save-general-assembly-button'));
+    expect(save.hitTestable(), findsOneWidget);
+    final before = tester.getCenter(save);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -450),
+    );
+    await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(save), before);
+  });
 
   testWidgets('the president confirms deletion and returns to the list', (
     tester,
@@ -237,12 +258,7 @@ void main() {
   testWidgets('minutes drafts resume and completed minutes can be edited', (
     tester,
   ) async {
-    const printing = MethodChannel('net.nfet.printing');
-    final messages = tester.binding.defaultBinaryMessenger;
-    messages.setMockMethodCallHandler(printing, (call) async {
-      return call.method == 'printingInfo' ? {'canRaster': false} : null;
-    });
-    addTearDown(() => messages.setMockMethodCallHandler(printing, null));
+    _mockPdfPreview(tester);
     final repository = _MockAssemblyRepository(
       initial: GeneralAssembly(
         id: _assembly.id,
@@ -368,12 +384,23 @@ void main() {
   });
 }
 
+void _mockPdfPreview(WidgetTester tester) {
+  const printing = MethodChannel('net.nfet.printing');
+  final messages = tester.binding.defaultBinaryMessenger;
+  messages.setMockMethodCallHandler(printing, (call) async {
+    return call.method == 'printingInfo' ? {'canRaster': false} : null;
+  });
+  addTearDown(() => messages.setMockMethodCallHandler(printing, null));
+}
+
 Future<void> _pumpAssemblies(
   WidgetTester tester, {
   required GeneralAssemblyView initialView,
   UserResidence residence = _residence,
   List<String?>? published,
   _MockAssemblyRepository? repository,
+  VoidCallback? onDirectoryRead,
+  Future<int> Function(String)? countApartments,
 }) async {
   final mock = repository ?? _MockAssemblyRepository();
   if (repository == null) addTearDown(mock.dispose);
@@ -432,8 +459,13 @@ Future<void> _pumpAssemblies(
           ),
         ),
         generalAssemblyRepositoryProvider.overrideWithValue(mock),
-        residenceDirectoryProvider.overrideWith(
-          (ref) async => const ResidenceMembersData(
+        if (countApartments != null)
+          residenceMembersRepositoryProvider.overrideWithValue(
+            _ApartmentCountRepository(countApartments),
+          ),
+        residenceDirectoryProvider.overrideWith((ref) async {
+          onDirectoryRead?.call();
+          return const ResidenceMembersData(
             buildings: [],
             members: [
               ResidenceMember(
@@ -443,8 +475,8 @@ Future<void> _pumpAssemblies(
                 role: ResidenceMemberRole.president,
               ),
             ],
-          ),
-        ),
+          );
+        }),
         if (published != null)
           communityActionsProvider.overrideWith(
             (ref) => _RecordingCommunityActions(ref, published),
@@ -460,6 +492,18 @@ Future<void> _pumpAssemblies(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _ApartmentCountRepository implements ResidenceMembersRepository {
+  const _ApartmentCountRepository(this.count);
+
+  final Future<int> Function(String) count;
+
+  @override
+  Future<int> countApartments(String residenceId) => count(residenceId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _MockAssemblyRepository implements GeneralAssemblyRepository {

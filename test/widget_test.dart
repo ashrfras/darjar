@@ -10761,6 +10761,10 @@ class _FakeResidenceMembersRepository implements ResidenceMembersRepository {
   bool? lastIncludeInvitations;
 
   @override
+  Future<int> countApartments(String residenceId) async =>
+      data.apartments.length;
+
+  @override
   Future<ResidenceMembersData> load(
     String residenceId, {
     bool includeInvitations = true,

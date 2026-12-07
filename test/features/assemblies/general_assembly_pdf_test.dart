@@ -7,7 +7,6 @@ import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart'
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_pdf.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
-import 'package:darjar/features/residence/data/residence_members_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -18,33 +17,6 @@ const _residence = UserResidence(
   city: '4421010',
   role: 'president',
   apartmentId: '',
-);
-
-final _directory = ResidenceMembersData(
-  members: const [],
-  buildings: [
-    for (var building = 1; building <= 2; building++)
-      ResidenceBuilding(
-        id: 'building-$building',
-        nameAr: 'العمارة $building',
-        nameEn: 'Building $building',
-        floors: [
-          ResidenceFloor(
-            id: 'floor',
-            nameAr: 'الطابق الأرضي',
-            nameEn: 'Ground floor',
-            apartments: [
-              for (var i = 1; i <= 14; i++)
-                ResidenceApartment(
-                  id: 'unit-$building-$i',
-                  number: '$i',
-                  floorId: 'floor',
-                ),
-            ],
-          ),
-        ],
-      ),
-  ],
 );
 
 GeneralAssembly _assembly(List<String> agenda) => GeneralAssembly(
@@ -59,17 +31,14 @@ GeneralAssembly _assembly(List<String> agenda) => GeneralAssembly(
 Future<Uint8List> _build(
   GeneralAssembly assembly,
   AssemblyDocumentKind kind, {
-  AssemblyMeeting attendanceMeeting = AssemblyMeeting.first,
   AssemblyCopy copy = const AssemblyCopy('ar'),
   GeneralAssemblyMinutes? minutes,
   UserResidence residence = _residence,
 }) => buildGeneralAssemblyPdf(
   assembly: assembly,
   residence: residence,
-  directory: _directory,
   copy: copy,
   kind: kind,
-  attendanceMeeting: attendanceMeeting,
   presidentName: 'نادية العلوي',
   minutes: minutes,
 );
@@ -145,7 +114,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting('ar'));
 
-  test('completed minutes fit a short agenda on one page', () async {
+  test('completed minutes with a short agenda fit without a stamp', () async {
     final assembly = _assembly(['عرض التقرير المالي']);
     final bytes = await _build(
       assembly,
@@ -154,10 +123,10 @@ void main() {
     );
     await _saveSample('minutes', bytes);
     expect(_pageCount(bytes), 1);
-    expect(_hasStamp(bytes), isTrue);
+    expect(_hasStamp(bytes), isFalse);
   });
 
-  test('minutes work without a stamp and in Tamazight', () async {
+  test('minutes work in Tamazight for a legacy residence', () async {
     final assembly = _assembly(['صيانة المصعد']);
     final bytes = await _build(
       assembly,
@@ -213,21 +182,47 @@ void main() {
     );
   });
 
-  test('one invitation and attendance for either meeting generate', () async {
+  test('invitation with two meetings fits on one page', () async {
     final assembly = _assembly(['عرض التقرير المالي', 'صيانة المصعد']);
     final invitation = await _build(assembly, AssemblyDocumentKind.invitation);
-    final first = await _build(assembly, AssemblyDocumentKind.attendance);
-    final second = await _build(
-      assembly,
-      AssemblyDocumentKind.attendance,
-      attendanceMeeting: AssemblyMeeting.second,
-    );
     expect(_pageCount(invitation), 1);
-    expect(_pageCount(first), 2);
-    expect(_pageCount(second), _pageCount(first));
+    expect(_hasStamp(invitation), isTrue);
     await _saveSample('invitation', invitation);
-    await _saveSample('attendance-first', first);
-    await _saveSample('attendance-second', second);
+  });
+
+  test(
+    'a blank attendance sheet fits on one page without an assembly',
+    () async {
+      for (final locale in ['ar', 'en', 'zgh']) {
+        final bytes = await buildGeneralAssemblyPdf(
+          residence: _residence,
+          copy: AssemblyCopy(locale),
+          kind: AssemblyDocumentKind.attendance,
+          apartmentCount: 10,
+        );
+        await _saveSample('attendance-$locale', bytes);
+        expect(_pageCount(bytes), 1, reason: locale);
+      }
+    },
+  );
+
+  test('attendance sheets paginate according to the apartment count', () async {
+    for (final (apartments, pages) in [
+      (0, 1),
+      (13, 1),
+      (14, 2),
+      (28, 2),
+      (30, 3),
+    ]) {
+      final bytes = await buildGeneralAssemblyPdf(
+        residence: _residence,
+        copy: const AssemblyCopy('ar'),
+        kind: AssemblyDocumentKind.attendance,
+        apartmentCount: apartments,
+      );
+      await _saveSample('attendance-$apartments', bytes);
+      expect(_pageCount(bytes), pages, reason: '$apartments apartments');
+    }
   });
 
   test(

@@ -173,6 +173,8 @@ class ResidenceMembersFailure implements Exception {
 }
 
 abstract interface class ResidenceMembersRepository {
+  Future<int> countApartments(String residenceId);
+
   Future<ResidenceMembersData> load(
     String residenceId, {
     bool includeInvitations = true,
@@ -257,6 +259,30 @@ class FirestoreResidenceMembersRepository
   FirestoreResidenceMembersRepository(this._firestore);
 
   final FirebaseFirestore _firestore;
+
+  @override
+  Future<int> countApartments(String residenceId) async {
+    try {
+      const server = GetOptions(source: Source.server);
+      final buildings = await _firestore
+          .collection('residences')
+          .doc(residenceId)
+          .collection('buildings')
+          .get(server);
+      final floors = await Future.wait([
+        for (final building in buildings.docs)
+          building.reference.collection('floors').get(server),
+      ]);
+      final counts = await Future.wait([
+        for (final buildingFloors in floors)
+          for (final floor in buildingFloors.docs)
+            floor.reference.collection('apartments').count().get(),
+      ]);
+      return counts.fold<int>(0, (total, result) => total + result.count!);
+    } on FirebaseException catch (error) {
+      throw ResidenceMembersFailure(error.code, error.message);
+    }
+  }
 
   @override
   Future<ResidenceMembersData> load(

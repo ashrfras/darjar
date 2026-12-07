@@ -109,8 +109,8 @@ class AssemblyCopy {
       'ⴰⵏⵇⵇⵉⵙ ⵏ ⵓⴳⵔⴰⵡ ⴰⵎⴰⵜⴰⵢ',
     ),
     AssemblyDocumentKind.attendance => t(
-      'ورقة الحضور',
-      'Attendance sheet',
+      'ورقة حضور الجمع العام',
+      'General assembly attendance sheet',
       'ⵜⴰⴼⵔⵓⴽⵜ ⵏ ⵢⵉⵍⵍⴰⵏ',
     ),
   };
@@ -131,6 +131,8 @@ extension AssemblyMinutesCopy on AssemblyCopy {
     'Generate the official invitation.',
     'ⵙⵙⵓⴼⵖ ⵜⵉⵖⵔⵉⵜ ⵜⵓⵏⵚⵉⴱⵜ.',
   );
+  String get attendanceAction =>
+      t('ورقة الحضور', 'Attendance sheet', 'ⵜⴰⴼⵔⵓⴽⵜ ⵏ ⵢⵉⵍⵍⴰⵏ');
   String get attendanceHint => t(
     'استخراج ورقة حضور الملاك.',
     'Generate the co-owners’ attendance sheet.',

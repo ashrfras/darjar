@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:darjar/core/utils/darjar_date_format.dart';
@@ -8,7 +7,6 @@ import 'package:darjar/features/assemblies/presentation/general_assembly_copy.da
 import 'package:darjar/features/reports/presentation/financial_report_copy.dart';
 import 'package:darjar/features/reports/presentation/residence_report_template.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
-import 'package:darjar/features/residence/data/residence_members_repository.dart';
 import 'package:darjar/features/residence/data/residence_setup_repository.dart';
 import 'package:darjar/features/residence/presentation/residence_official_stamp.dart';
 import 'package:intl/intl.dart' show Bidi;
@@ -22,27 +20,31 @@ const _writingRule = PdfColor.fromInt(0xFF9AAEAC);
 const _inkTeal = PdfColor.fromInt(0xFF10534E);
 
 Future<Uint8List> buildGeneralAssemblyPdf({
-  required GeneralAssembly assembly,
   required UserResidence residence,
-  required ResidenceMembersData directory,
   required AssemblyCopy copy,
   required AssemblyDocumentKind kind,
-  AssemblyMeeting attendanceMeeting = AssemblyMeeting.first,
+  GeneralAssembly? assembly,
   String? presidentName,
   GeneralAssemblyMinutes? minutes,
+  int? apartmentCount,
 }) async {
-  final recorded = minutes ?? assembly.minutes;
+  final recorded = minutes ?? assembly?.minutes;
   if (kind == AssemblyDocumentKind.minutes &&
       (recorded == null || !recorded.isCompleted || !recorded.isValid())) {
     throw ArgumentError('Completed assembly minutes are required');
   }
-  final date = kind == AssemblyDocumentKind.minutes
-      ? recorded!.scheduledMeeting
-      : kind == AssemblyDocumentKind.attendance &&
-            attendanceMeeting == AssemblyMeeting.second
-      ? assembly.secondMeeting ??
-            (throw ArgumentError('Missing second meeting'))
-      : assembly.firstMeeting;
+  if (kind == AssemblyDocumentKind.invitation && assembly == null) {
+    throw ArgumentError('An assembly is required for the invitation');
+  }
+  if (kind == AssemblyDocumentKind.attendance &&
+      (apartmentCount == null || apartmentCount < 0)) {
+    throw ArgumentError('A nonnegative apartment count is required');
+  }
+  final (date, assemblyKind) = switch (kind) {
+    AssemblyDocumentKind.invitation => (assembly!.firstMeeting, assembly.kind),
+    AssemblyDocumentKind.minutes => (recorded!.scheduledMeeting, recorded.kind),
+    AssemblyDocumentKind.attendance => (null, null),
+  };
   final template = await ResidenceReportTemplate.load(
     copy: FinancialReportCopy(copy.arabic),
     residenceName: residence.name,
@@ -55,13 +57,9 @@ Future<Uint8List> buildGeneralAssemblyPdf({
     copy: copy,
     template: template,
     residenceName: residence.name,
-    assembly: assembly,
-    kind: kind,
     date: date,
-    assemblyKind: kind == AssemblyDocumentKind.minutes
-        ? recorded!.kind
-        : assembly.kind,
-    attendanceMeeting: attendanceMeeting,
+    assemblyKind: assemblyKind,
+    kind: kind,
   );
   template.doc.addPage(
     pw.MultiPage(
@@ -69,20 +67,26 @@ Future<Uint8List> buildGeneralAssemblyPdf({
       margin: const pw.EdgeInsets.fromLTRB(42, 38, 42, 32),
       textDirection: copy.arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      maxPages: kind == AssemblyDocumentKind.minutes
-          // MultiPage limits retries of an individual spanning widget. A
-          // deliberation may have thousands of very short lines.
-          ? AssemblyDeliberation.maxSummaryLength ~/ 20
-          : GeneralAssembly.maxAgendaItems +
-                math.max(10, directory.apartments.length),
+      // MultiPage limits retries of an individual spanning widget.
+      maxPages: switch (kind) {
+        AssemblyDocumentKind.minutes =>
+          AssemblyDeliberation.maxSummaryLength ~/ 20,
+        AssemblyDocumentKind.invitation => GeneralAssembly.maxAgendaItems + 10,
+        AssemblyDocumentKind.attendance => apartmentCount! + 2,
+      },
       header: document.runningHeader,
       footer: document.footer,
       build: (_) => [
         document.header(),
         ...switch (kind) {
-          AssemblyDocumentKind.invitation => document.invitation(presidentName),
+          AssemblyDocumentKind.invitation => document.invitation(
+            assembly!,
+            presidentName,
+          ),
           AssemblyDocumentKind.minutes => document.minutes(recorded!),
-          AssemblyDocumentKind.attendance => document.attendance(directory),
+          AssemblyDocumentKind.attendance => document.attendance(
+            apartmentCount!,
+          ),
         },
       ],
     ),
@@ -95,21 +99,17 @@ class _AssemblyPdf {
     required this.copy,
     required this.template,
     required this.residenceName,
-    required this.assembly,
     required this.kind,
     required this.date,
     required this.assemblyKind,
-    required this.attendanceMeeting,
   });
 
   final AssemblyCopy copy;
   final ResidenceReportTemplate template;
   final String residenceName;
-  final GeneralAssembly assembly;
   final AssemblyDocumentKind kind;
-  final DateTime date;
-  final GeneralAssemblyKind assemblyKind;
-  final AssemblyMeeting attendanceMeeting;
+  final DateTime? date;
+  final GeneralAssemblyKind? assemblyKind;
 
   static final _whitespace = RegExp(r'\s+');
   static final _extraBlankLines = RegExp(r'\n(?:[ \t\r]*\n){2,}');
@@ -120,7 +120,6 @@ class _AssemblyPdf {
     'Co-owners Association',
     'ⵜⴰⵎⵓⵏⵜ ⵏ ⵉⵎⴰⵙⵙⵏ',
   );
-  bool get _isAttendance => kind == AssemblyDocumentKind.attendance;
 
   String _date(DateTime value) => DarJarDateFormat.yMMMd(value, copy.locale);
 
@@ -139,7 +138,7 @@ class _AssemblyPdf {
                 _text(_identity, size: 17, bold: true),
                 if (!copy.arabic) ...[
                   pw.SizedBox(height: 3),
-                  _text(residenceName, size: 11, bold: true),
+                  _text(template.displayName, size: 11, bold: true),
                 ],
                 if (template.addressLine.isNotEmpty) ...[
                   pw.SizedBox(height: 3),
@@ -168,23 +167,25 @@ class _AssemblyPdf {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 _text(_title, size: 30, bold: true),
-                pw.SizedBox(height: 6),
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
+                if (assemblyKind case final type?) ...[
+                  pw.SizedBox(height: 6),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: _wash,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: _text(
+                      copy.title(type),
+                      size: 10,
+                      bold: true,
+                      color: _inkTeal,
+                    ),
                   ),
-                  decoration: pw.BoxDecoration(
-                    color: _wash,
-                    borderRadius: pw.BorderRadius.circular(4),
-                  ),
-                  child: _text(
-                    copy.title(assemblyKind),
-                    size: 10,
-                    bold: true,
-                    color: _inkTeal,
-                  ),
-                ),
+                ],
               ],
             ),
           ),
@@ -212,13 +213,11 @@ class _AssemblyPdf {
                 pw.SizedBox(width: 8),
                 pw.Container(width: 0.65, height: 9, color: _rule),
                 pw.SizedBox(width: 8),
-                pw.Expanded(child: _caption(residenceName)),
-                pw.SizedBox(width: 12),
-                _caption(
-                  _isAttendance
-                      ? '${copy.meeting(attendanceMeeting)}  |  ${_date(date)}'
-                      : _date(date),
-                ),
+                pw.Expanded(child: _caption(template.displayName)),
+                if (date case final meetingDate?) ...[
+                  pw.SizedBox(width: 12),
+                  _caption(_date(meetingDate)),
+                ],
               ],
             ),
             pw.SizedBox(height: 6),
@@ -255,17 +254,14 @@ class _AssemblyPdf {
     ],
   );
 
-  pw.Widget _schedule() {
-    final second = _isAttendance ? null : assembly.secondMeeting;
-    final firstLabel = _isAttendance
-        ? copy.meeting(attendanceMeeting)
-        : second == null
+  pw.Widget _schedule(GeneralAssembly assembly) {
+    final second = assembly.secondMeeting;
+    final firstLabel = second == null
         ? copy.t('موعد الاجتماع', 'Meeting date')
         : copy.meeting(AssemblyMeeting.first);
     final secondMeeting = copy.meeting(AssemblyMeeting.second);
-    final secondLabel = kind == AssemblyDocumentKind.invitation
-        ? '$secondMeeting ${copy.t('(في حال عدم اكتمال النصاب)', '(if quorum is not met)')}'
-        : secondMeeting;
+    final secondLabel =
+        '$secondMeeting ${copy.t('(في حال عدم اكتمال النصاب)', '(if quorum is not met)')}';
     final venue = _labeledValue(copy.venue, assembly.venue);
     return _panel(
       color: _wash,
@@ -273,7 +269,7 @@ class _AssemblyPdf {
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Expanded(child: _meetingSlot(firstLabel, date)),
+            pw.Expanded(child: _meetingSlot(firstLabel, assembly.firstMeeting)),
             pw.Padding(
               padding: const pw.EdgeInsets.symmetric(horizontal: 12),
               child: pw.Container(width: 0.65, height: 32, color: _rule),
@@ -288,15 +284,13 @@ class _AssemblyPdf {
           pw.Container(height: 0.6, color: _rule),
           pw.SizedBox(height: 8),
           venue,
-          if (kind == AssemblyDocumentKind.invitation) ...[
-            pw.SizedBox(height: 6),
-            _caption(
-              copy.t(
-                'يُعقد الاجتماع الثاني في المكان نفسه إذا لم يكتمل النصاب في الاجتماع الأول.',
-                'The second meeting takes place at the same venue if quorum is not met at the first meeting.',
-              ),
+          pw.SizedBox(height: 6),
+          _caption(
+            copy.t(
+              'يُعقد الاجتماع الثاني في المكان نفسه إذا لم يكتمل النصاب في الاجتماع الأول.',
+              'The second meeting takes place at the same venue if quorum is not met at the first meeting.',
             ),
-          ],
+          ),
         ],
       ],
     );
@@ -326,16 +320,19 @@ class _AssemblyPdf {
     ],
   );
 
-  List<pw.Widget> invitation(String? presidentName) => [
+  List<pw.Widget> invitation(
+    GeneralAssembly assembly,
+    String? presidentName,
+  ) => [
     _paragraph(
       copy.t(
         'يدعو رئيس اتحاد ملاك ${template.displayName} جميع الملاك المشتركين إلى حضور ${copy.title(assembly.kind)} وفق المعطيات التالية.',
         'The president of the co-owners association invites all co-owners to attend the ${copy.title(assembly.kind).toLowerCase()} as scheduled below.',
       ),
     ),
-    _schedule(),
-    ..._agenda(),
-    ..._notes(),
+    _schedule(assembly),
+    ..._agenda(assembly.agenda),
+    ..._notes(assembly.notes),
     pw.Inseparable(
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -367,7 +364,6 @@ class _AssemblyPdf {
   ];
 
   List<pw.Widget> minutes(GeneralAssemblyMinutes minutes) {
-    final residence = normalizeResidenceName(residenceName);
     final closed = minutes.closedOn!;
     return [
       _group(copy.meetingAttendance, [
@@ -414,29 +410,12 @@ class _AssemblyPdf {
       ]),
       if (minutes.remarks.isNotEmpty) _flowingText(minutes.remarks),
       pw.Inseparable(
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.SizedBox(height: 12),
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Expanded(
-                  child: _signaturePair(
-                    chair: minutes.chair,
-                    secretary: minutes.secretary,
-                  ),
-                ),
-                if (residence.isNotEmpty) ...[
-                  pw.SizedBox(width: 14),
-                  residenceOfficialStamp(
-                    residenceName: residence,
-                    residenceAddress: template.addressLine,
-                  ),
-                ],
-              ],
-            ),
-          ],
+        child: pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 12),
+          child: _signaturePair(
+            chair: minutes.chair,
+            secretary: minutes.secretary,
+          ),
         ),
       ),
     ];
@@ -494,8 +473,8 @@ class _AssemblyPdf {
     ],
   );
 
-  List<pw.Widget> _agenda() => [
-    for (var i = 0; i < assembly.agenda.length; i++)
+  List<pw.Widget> _agenda(List<String> agenda) => [
+    for (var i = 0; i < agenda.length; i++)
       pw.Inseparable(
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -508,14 +487,14 @@ class _AssemblyPdf {
                   bottom: pw.BorderSide(color: _rule, width: 0.45),
                 ),
               ),
-              child: _agendaItem(i),
+              child: _agendaItem(i, agenda[i]),
             ),
           ],
         ),
       ),
   ];
 
-  pw.Widget _agendaItem(int index, {bool bold = false}) => pw.Row(
+  pw.Widget _agendaItem(int index, String title) => pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
       pw.Container(
@@ -532,18 +511,14 @@ class _AssemblyPdf {
       pw.Expanded(
         child: pw.Padding(
           padding: const pw.EdgeInsets.only(top: 2),
-          child: _text(
-            assembly.agenda[index].replaceAll(_whitespace, ' ').trim(),
-            size: 11,
-            bold: bold,
-          ),
+          child: _text(title.replaceAll(_whitespace, ' ').trim()),
         ),
       ),
     ],
   );
 
-  List<pw.Widget> _notes() {
-    final lines = assembly.notes
+  List<pw.Widget> _notes(String notes) {
+    final lines = notes
         .split('\n')
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
@@ -562,41 +537,26 @@ class _AssemblyPdf {
     ];
   }
 
-  List<pw.Widget> attendance(ResidenceMembersData directory) => [
-    _schedule(),
-    pw.SizedBox(height: 15),
-    _attendanceTable(directory),
-    _group(copy.t('حصيلة الحضور', 'Attendance summary'), _attendanceCounts()),
-    pw.Inseparable(
-      child: pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 10),
-        child: _signaturePair(),
-      ),
+  List<pw.Widget> attendance(int apartmentCount) => [
+    pw.Row(
+      children: [
+        _text(copy.t('التاريخ', 'Date', 'ⴰⵣⵎⵣ'), bold: true),
+        pw.SizedBox(width: 8),
+        pw.SizedBox(width: 140, child: _writingLine()),
+      ],
     ),
+    pw.SizedBox(height: 15),
+    _attendanceTable(apartmentCount),
   ];
 
-  pw.Widget _attendanceTable(ResidenceMembersData directory) {
+  pw.Widget _attendanceTable(int rowCount) {
     final headers = [
-      copy.t('الشقة', 'Apartment'),
-      copy.t('اسم المالك', 'Owner name'),
-      copy.t('الحصص', 'Shares'),
-      copy.t('الممثل بالوكالة', 'Proxy representative'),
-      copy.t('التوقيع', 'Signature'),
+      copy.t('رقم الشقة', 'Apartment number'),
+      copy.t('اسم المالك أو ممثله', 'Owner or representative name'),
+      copy.t('الحصص ونسبها', 'Shares and percentages'),
+      copy.signature,
     ];
-    final units = [
-      for (final building in directory.buildings)
-        for (final floor in building.floors)
-          for (final apartment in floor.apartments)
-            (
-              number: apartment.number,
-              building: directory.buildings.length > 1
-                  ? copy.t(building.nameAr, building.nameEn)
-                  : '',
-            ),
-    ];
-    final rowCount = units.isEmpty ? 5 : units.length;
-    const widths = [0.86, 1.26, 0.50, 1.30, 1.08];
-    final orderedWidths = _tableOrder(widths);
+    final orderedWidths = _tableOrder([0.80, 2.05, 1.0, 1.40]);
     return pw.Table(
       border: pw.TableBorder.all(color: _rule, width: 0.6),
       columnWidths: {
@@ -624,37 +584,7 @@ class _AssemblyPdf {
         for (var i = 0; i < rowCount; i++)
           pw.TableRow(
             decoration: i.isOdd ? const pw.BoxDecoration(color: _stripe) : null,
-            children: _tableOrder([
-              _tableCell(
-                child: units.isEmpty
-                    ? null
-                    : pw.Column(
-                        mainAxisSize: pw.MainAxisSize.min,
-                        children: [
-                          _text(
-                            units[i].number,
-                            size: 11,
-                            bold: true,
-                            center: true,
-                            tight: true,
-                          ),
-                          if (units[i].building.isNotEmpty) ...[
-                            pw.SizedBox(height: 4),
-                            _text(
-                              units[i].building,
-                              size: 8.5,
-                              color: reportMuted,
-                              center: true,
-                              tight: true,
-                            ),
-                          ],
-                        ],
-                      ),
-              ),
-              // Membership tracks occupancy. Owner names are filled in by hand.
-              for (var column = 1; column < headers.length; column++)
-                _tableCell(),
-            ]),
+            children: [for (final _ in headers) _tableCell()],
           ),
       ],
     );
@@ -663,29 +593,13 @@ class _AssemblyPdf {
   List<T> _tableOrder<T>(List<T> cells) =>
       copy.arabic ? cells.reversed.toList() : cells;
 
-  pw.Widget _tableCell({pw.Widget? child, double minHeight = 32}) =>
+  pw.Widget _tableCell({pw.Widget? child, double minHeight = 40}) =>
       pw.Container(
         alignment: pw.Alignment.center,
         constraints: pw.BoxConstraints(minHeight: minHeight),
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         child: child,
       );
-
-  List<pw.Widget> _attendanceCounts() => [
-    _fields([
-      copy.t('إجمالي الملاك المشتركين', 'Total co-owners'),
-      copy.t('الحاضرون شخصيًا', 'Present in person'),
-      copy.t('الممثلون بالوكالة', 'Represented by proxy'),
-    ]),
-    pw.SizedBox(height: 7),
-    _fields([
-      copy.t(
-        'إجمالي الملاك الحاضرين والممثلين',
-        'Total present and represented',
-      ),
-      copy.t('مجموع الحصص الممثلة', 'Total shares represented'),
-    ]),
-  ];
 
   pw.Widget _signaturePair({String? chair, String? secretary}) => pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -738,21 +652,6 @@ class _AssemblyPdf {
     ),
   );
 
-  pw.Widget _fields(List<String> labels) => pw.Row(
-    crossAxisAlignment: pw.CrossAxisAlignment.end,
-    children: [
-      for (var i = 0; i < labels.length; i++) ...[
-        if (i > 0) pw.SizedBox(width: 13),
-        pw.Expanded(
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [_caption(labels[i]), _writingLine(height: 14)],
-          ),
-        ),
-      ],
-    ],
-  );
-
   pw.Widget _heading(String title) => pw.Padding(
     padding: const pw.EdgeInsets.only(top: 12, bottom: 7),
     child: pw.Row(
@@ -796,12 +695,10 @@ class _AssemblyPdf {
     double size = 11,
     bool bold = false,
     bool center = false,
-    bool tight = false,
     pw.TextOverflow? overflow,
     PdfColor color = reportInk,
   }) => pw.Text(
     value,
-    tightBounds: tight,
     overflow: overflow,
     textDirection: Bidi.startsWithRtl(value)
         ? pw.TextDirection.rtl

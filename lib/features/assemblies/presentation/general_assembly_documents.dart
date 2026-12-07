@@ -74,7 +74,11 @@ class _GeneralAssemblyPreparationState
       ListTile(
         enabled: !_busy,
         leading: Icon(icon),
-        title: Text(widget.copy.document(kind)),
+        title: Text(
+          kind == AssemblyDocumentKind.attendance
+              ? widget.copy.attendanceAction
+              : widget.copy.document(kind),
+        ),
         subtitle: Text(hint),
         trailing: const Icon(Icons.picture_as_pdf_outlined),
         onTap: _busy ? null : () => _generate(kind),
@@ -85,31 +89,33 @@ class _GeneralAssemblyPreparationState
     final copy = widget.copy;
     final assembly = widget.assembly;
     final residence = widget.residence;
-    final isAttendance = kind == AssemblyDocumentKind.attendance;
-    final meeting = isAttendance && assembly.secondMeeting != null
-        ? await showDialog<AssemblyMeeting>(
-            context: context,
-            builder: (_) => _AttendanceMeetingDialog(copy: copy),
-          )
-        : AssemblyMeeting.first;
-    if (meeting == null || !mounted || !_canOpen(residence.id)) return;
+    if (!_canOpen(residence.id)) return;
 
     setState(() => _busy = true);
     try {
-      final directory = await ref.refresh(residenceDirectoryProvider.future);
-      if (!mounted || !_canOpen(residence.id)) return;
-      final president = residencePresidentMember(residence, directory);
+      final isInvitation = kind == AssemblyDocumentKind.invitation;
+      String? presidentName;
+      int? apartmentCount;
+      if (isInvitation) {
+        final directory = await ref.refresh(residenceDirectoryProvider.future);
+        if (!mounted || !_canOpen(residence.id)) return;
+        final president = residencePresidentMember(residence, directory);
+        if (president != null && hasAvailablePresidentProfile(president)) {
+          presidentName = president.name;
+        }
+      } else {
+        apartmentCount = await ref
+            .read(residenceMembersRepositoryProvider)
+            .countApartments(residence.id);
+        if (!mounted || !_canOpen(residence.id)) return;
+      }
       final bytes = await buildGeneralAssemblyPdf(
-        assembly: assembly,
+        assembly: isInvitation ? assembly : null,
         residence: residence,
-        directory: directory,
         copy: copy,
         kind: kind,
-        attendanceMeeting: meeting,
-        presidentName:
-            president != null && hasAvailablePresidentProfile(president)
-            ? president.name
-            : null,
+        presidentName: presidentName,
+        apartmentCount: apartmentCount,
       );
       if (!mounted || !_canOpen(residence.id)) return;
       await _showAssemblyPreview(
@@ -117,9 +123,8 @@ class _GeneralAssemblyPreparationState
         copy: copy,
         residence: residence,
         kind: kind,
-        date: assembly.meetingDate(meeting)!,
+        date: isInvitation ? assembly.firstMeeting : null,
         bytes: bytes,
-        meeting: isAttendance ? meeting : null,
       );
     } catch (_) {
       if (mounted) {
@@ -187,7 +192,6 @@ Future<void> showGeneralAssemblyMinutesPreview({
   final bytes = await buildGeneralAssemblyPdf(
     assembly: assembly,
     residence: residence,
-    directory: ResidenceMembersData.empty,
     copy: copy,
     kind: AssemblyDocumentKind.minutes,
     minutes: minutes,
@@ -208,80 +212,20 @@ Future<void> _showAssemblyPreview({
   required AssemblyCopy copy,
   required UserResidence residence,
   required AssemblyDocumentKind kind,
-  required DateTime date,
+  DateTime? date,
   required Uint8List bytes,
-  AssemblyMeeting? meeting,
 }) {
-  final datePart = date.toIso8601String().substring(0, 10);
+  final datePart = date?.toIso8601String().substring(0, 10);
   return showDialog<void>(
     context: context,
     builder: (_) => _DocumentPreview(
       copy: copy,
       residenceId: residence.id,
-      title: [
-        copy.document(kind),
-        if (meeting != null) copy.meeting(meeting),
-        datePart,
-      ].join(' • '),
-      filename: [
-        'darjar-assembly',
-        kind.name,
-        if (meeting != null) meeting.name,
-        '$datePart.pdf',
-      ].join('-'),
+      title: [copy.document(kind), ?datePart].join(' • '),
+      filename: '${['darjar-assembly', kind.name, ?datePart].join('-')}.pdf',
       bytes: bytes,
     ),
   );
-}
-
-class _AttendanceMeetingDialog extends StatefulWidget {
-  const _AttendanceMeetingDialog({required this.copy});
-
-  final AssemblyCopy copy;
-
-  @override
-  State<_AttendanceMeetingDialog> createState() =>
-      _AttendanceMeetingDialogState();
-}
-
-class _AttendanceMeetingDialogState extends State<_AttendanceMeetingDialog> {
-  var _meeting = AssemblyMeeting.first;
-
-  @override
-  Widget build(BuildContext context) {
-    final copy = widget.copy;
-    final l10n = AppLocalizations.of(context);
-    return AlertDialog(
-      title: Text(copy.document(AssemblyDocumentKind.attendance)),
-      content: DropdownButtonFormField<AssemblyMeeting>(
-        initialValue: _meeting,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: copy.t('الاجتماع', 'Meeting', 'ⴰⴳⵔⴰⵡ'),
-        ),
-        items: [
-          for (final meeting in AssemblyMeeting.values)
-            DropdownMenuItem(
-              value: meeting,
-              child: Text(copy.meeting(meeting)),
-            ),
-        ],
-        onChanged: (value) => setState(() => _meeting = value!),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_meeting),
-          child: Text(
-            copy.t('توليد ومعاينة', 'Generate and preview', 'ⵙⵙⵓⴼⵖ ⴷ ⵙⵙⴽⵏ'),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _DocumentPreview extends ConsumerStatefulWidget {
