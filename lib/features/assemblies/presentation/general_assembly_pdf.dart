@@ -30,8 +30,8 @@ Future<Uint8List> buildGeneralAssemblyPdf({
 }) async {
   final recorded = minutes ?? assembly?.minutes;
   if (kind == AssemblyDocumentKind.minutes &&
-      (recorded == null || !recorded.isCompleted || !recorded.isValid())) {
-    throw ArgumentError('Completed assembly minutes are required');
+      (recorded == null || !recorded.isValid())) {
+    throw ArgumentError('Valid assembly minutes are required');
   }
   if (kind == AssemblyDocumentKind.invitation && assembly == null) {
     throw ArgumentError('An assembly is required for the invitation');
@@ -364,7 +364,7 @@ class _AssemblyPdf {
   ];
 
   List<pw.Widget> minutes(GeneralAssemblyMinutes minutes) {
-    final closed = minutes.closedOn!;
+    final closed = minutes.closedOn;
     return [
       _group(copy.meetingAttendance, [
         _panel(
@@ -379,9 +379,15 @@ class _AssemblyPdf {
         ),
         pw.SizedBox(height: 8),
         _factRow([
-          (copy.ownersTotal, '${minutes.totalOwners}'),
-          (copy.attendanceTotal, '${minutes.attendance}'),
-          (copy.quorum, copy.quorumValue(minutes.quorum!)),
+          (copy.ownersTotal, minutes.totalOwners?.toString() ?? ''),
+          (copy.attendanceTotal, minutes.attendance?.toString() ?? ''),
+          (
+            copy.quorum,
+            switch (minutes.quorum) {
+              final quorum? => copy.quorumValue(quorum),
+              null => '',
+            },
+          ),
         ]),
       ]),
       _group(copy.officers, [
@@ -396,7 +402,9 @@ class _AssemblyPdf {
         _factRow([
           (
             copy.closingTime,
-            assemblyDate(closed) == assemblyDate(minutes.openedOn)
+            closed == null
+                ? ''
+                : assemblyDate(closed) == assemblyDate(minutes.openedOn)
                 ? _time(closed)
                 : '${_date(closed)} • ${_time(closed)}',
           ),
@@ -413,8 +421,8 @@ class _AssemblyPdf {
         child: pw.Padding(
           padding: const pw.EdgeInsets.only(top: 12),
           child: _signaturePair(
-            chair: minutes.chair,
-            secretary: minutes.secretary,
+            chair: minutes.chair.isEmpty ? null : minutes.chair,
+            secretary: minutes.secretary.isEmpty ? null : minutes.secretary,
           ),
         ),
       ),
@@ -438,15 +446,27 @@ class _AssemblyPdf {
                   _text('${index + 1}. ${item.title}', bold: true),
                   pw.SizedBox(height: 3),
                   _factRow([
-                    (copy.votingMethod, copy.method(item.method!)),
-                    (copy.outcome, copy.outcomeValue(item.outcome!)),
+                    (
+                      copy.votingMethod,
+                      switch (item.method) {
+                        final method? => copy.method(method),
+                        null => '',
+                      },
+                    ),
+                    (
+                      copy.outcome,
+                      switch (item.outcome) {
+                        final outcome? => copy.outcomeValue(outcome),
+                        null => '',
+                      },
+                    ),
                   ]),
                   if (item.method == AssemblyVotingMethod.detailed) ...[
                     pw.SizedBox(height: 5),
                     _factRow([
-                      (copy.forVotes, '${item.forVotes}'),
-                      (copy.againstVotes, '${item.againstVotes}'),
-                      (copy.abstentions, '${item.abstentions}'),
+                      (copy.forVotes, item.forVotes?.toString() ?? ''),
+                      (copy.againstVotes, item.againstVotes?.toString() ?? ''),
+                      (copy.abstentions, item.abstentions?.toString() ?? ''),
                     ]),
                   ],
                 ],
@@ -455,7 +475,7 @@ class _AssemblyPdf {
             ],
           ),
         ),
-        _flowingText(item.summary),
+        if (item.summary.isNotEmpty) _flowingText(item.summary),
       ];
 
   pw.Widget _flowingText(String value) => _text(

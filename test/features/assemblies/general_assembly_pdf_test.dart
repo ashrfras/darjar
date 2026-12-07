@@ -47,6 +47,7 @@ GeneralAssemblyMinutes _minutes(
   GeneralAssembly assembly, {
   AssemblyMinutesStatus status = AssemblyMinutesStatus.completed,
   String? longSummary,
+  bool partial = false,
 }) => GeneralAssemblyMinutes(
   revision: 1,
   status: status,
@@ -54,30 +55,37 @@ GeneralAssemblyMinutes _minutes(
   meeting: AssemblyMeeting.second,
   scheduledMeeting: assembly.secondMeeting!,
   venue: assembly.venue,
-  confirmedHeld: true,
+  confirmedHeld: !partial,
   openingMinute: 19 * 60 + 45,
   totalOwners: 36,
-  attendance: 28,
-  quorum: AssemblyQuorum.met,
-  chair: 'نادية العلوي',
+  attendance: partial ? null : 28,
+  quorum: partial ? null : AssemblyQuorum.met,
+  chair: partial ? '' : 'نادية العلوي',
   secretary: 'أمين فرح',
   deliberations: [
     for (var i = 0; i < assembly.agenda.length; i++)
-      AssemblyDeliberation(
-        title: assembly.agenda[i],
-        summary:
-            longSummary ??
-            'عُرضت الوثائق وأجاب مكتب الجمع العام عن أسئلة الملاك.',
-        method: AssemblyVotingMethod.values[i % 3],
-        outcome: i % 3 == 2
-            ? AssemblyOutcome.deferred
-            : AssemblyOutcome.approved,
-        forVotes: i % 3 == 1 ? 24 : null,
-        againstVotes: i % 3 == 1 ? 2 : null,
-        abstentions: i % 3 == 1 ? 1 : null,
-      ),
+      if (partial)
+        AssemblyDeliberation(
+          title: assembly.agenda[i],
+          method: i == 0 ? null : AssemblyVotingMethod.detailed,
+          againstVotes: i == 0 ? null : 0,
+        )
+      else
+        AssemblyDeliberation(
+          title: assembly.agenda[i],
+          summary:
+              longSummary ??
+              'عُرضت الوثائق وأجاب مكتب الجمع العام عن أسئلة الملاك.',
+          method: AssemblyVotingMethod.values[i % 3],
+          outcome: i % 3 == 2
+              ? AssemblyOutcome.deferred
+              : AssemblyOutcome.approved,
+          forVotes: i % 3 == 1 ? 24 : null,
+          againstVotes: i % 3 == 1 ? 2 : null,
+          abstentions: i % 3 == 1 ? 1 : null,
+        ),
   ],
-  closingMinute: 21 * 60,
+  closingMinute: partial ? null : 21 * 60,
   writtenAt: 'الرباط',
   writtenOn: DateTime.utc(2026, 12, 25),
   remarks: '',
@@ -166,19 +174,38 @@ void main() {
     await _saveSample('minutes-full', pdf);
   });
 
-  test('the PDF generator rejects draft and missing minutes', () async {
+  test('the PDF generator rejects missing minutes', () async {
     final assembly = _assembly(['صيانة المصعد']);
     await expectLater(
       _build(assembly, AssemblyDocumentKind.minutes),
       throwsArgumentError,
     );
-    await expectLater(
-      _build(
+  });
+
+  test('preview accepts missing attendance, quorum, and votes', () async {
+    final assembly = _assembly(['صيانة المصعد', 'التقرير المالي']);
+    final pdf = await _build(
+      assembly,
+      AssemblyDocumentKind.minutes,
+      minutes: _minutes(
         assembly,
-        AssemblyDocumentKind.minutes,
-        minutes: _minutes(assembly, status: AssemblyMinutesStatus.draft),
+        status: AssemblyMinutesStatus.draft,
+        partial: true,
       ),
-      throwsArgumentError,
+    );
+    expect(_pageCount(pdf), 1);
+  });
+
+  test('save status follows the current contents and meeting time', () {
+    final assembly = _assembly(['صيانة المصعد', 'التقرير المالي', 'الصيانة']);
+    final filled = _minutes(assembly, status: AssemblyMinutesStatus.draft);
+    final partial = _minutes(assembly, partial: true);
+    final afterClosing = DateTime.utc(2026, 12, 25, 22);
+    expect(filled.statusForSave(afterClosing), AssemblyMinutesStatus.completed);
+    expect(partial.statusForSave(afterClosing), AssemblyMinutesStatus.draft);
+    expect(
+      filled.statusForSave(DateTime.utc(2026, 12, 25, 20)),
+      AssemblyMinutesStatus.draft,
     );
   });
 

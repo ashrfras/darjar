@@ -79,7 +79,7 @@ DateTime assemblyDate(DateTime value) =>
 class GeneralAssemblyMinutes {
   GeneralAssemblyMinutes({
     required this.revision,
-    required this.status,
+    AssemblyMinutesStatus? status,
     required this.kind,
     required this.meeting,
     required this.scheduledMeeting,
@@ -96,13 +96,15 @@ class GeneralAssemblyMinutes {
     required this.writtenAt,
     required this.writtenOn,
     required this.remarks,
-  }) : deliberations = List.unmodifiable(deliberations);
+  }) : deliberations = List.unmodifiable(deliberations) {
+    _status = status ?? statusForSave(DateTime.now());
+  }
 
   static const maxNameLength = 120;
   static const maxRemarksLength = 3000;
 
   final int revision;
-  final AssemblyMinutesStatus status;
+  late final AssemblyMinutesStatus _status;
   final GeneralAssemblyKind kind;
   final AssemblyMeeting meeting;
   final DateTime scheduledMeeting;
@@ -120,6 +122,7 @@ class GeneralAssemblyMinutes {
   final DateTime writtenOn;
   final String remarks;
 
+  AssemblyMinutesStatus get status => _status;
   bool get isCompleted => status == AssemblyMinutesStatus.completed;
 
   DateTime get openedOn =>
@@ -133,7 +136,14 @@ class GeneralAssemblyMinutes {
     ).add(Duration(minutes: minute + (minute < openingMinute ? 1440 : 0)));
   }
 
-  bool isValid({DateTime? now}) {
+  AssemblyMinutesStatus statusForSave(DateTime now) =>
+      _isValid(complete: true, now: now)
+      ? AssemblyMinutesStatus.completed
+      : AssemblyMinutesStatus.draft;
+
+  bool isValid({DateTime? now}) => _isValid(complete: isCompleted, now: now);
+
+  bool _isValid({required bool complete, DateTime? now}) {
     final closing = closingMinute;
     if (openingMinute < 0 ||
         openingMinute >= 1440 ||
@@ -150,12 +160,12 @@ class GeneralAssemblyMinutes {
         deliberations.isEmpty ||
         deliberations.length > GeneralAssembly.maxAgendaItems ||
         !deliberations.every(
-          (item) => item.isValid(complete: isCompleted, attendance: attendance),
+          (item) => item.isValid(complete: complete, attendance: attendance),
         )) {
       return false;
     }
 
-    return !isCompleted ||
+    return !complete ||
         (confirmedHeld &&
             totalOwners != null &&
             totalOwners! > 0 &&

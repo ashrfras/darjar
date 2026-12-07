@@ -255,9 +255,7 @@ void main() {
     expect(find.text('جمع عام استثنائي'), findsOneWidget);
   });
 
-  testWidgets('minutes drafts resume and completed minutes can be edited', (
-    tester,
-  ) async {
+  testWidgets('minutes save and preview flow', (tester) async {
     _mockPdfPreview(tester);
     final repository = _MockAssemblyRepository(
       initial: GeneralAssembly(
@@ -292,30 +290,36 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.text('معاينة المحضر'), findsNothing);
     await tapText('إعداد المحضر');
     expect(find.text('الاجتماع المنعقد'), findsNothing);
     expect(field('إجمالي الملاك الحاضرين والممثلين'), findsOneWidget);
     expect(find.text('عدد الموافقين'), findsNothing);
     await enter('ملخص المداولات والقرار المتخذ', 'اتفق الملاك على الإصلاح.');
-    await tapText('حفظ المسودة');
+    await tapText('حفظ');
     expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
     expect(repository.current.minutes?.quorum, isNull);
     expect(repository.current.minutes?.deliberations.single.outcome, isNull);
-    final messenger = tester.state<ScaffoldMessengerState>(
-      find.byType(ScaffoldMessenger),
-    );
-    messenger.removeCurrentSnackBar();
+    final preview = find.text('معاينة المحضر');
+    expect(preview, findsOneWidget);
+    expect(find.text('مسودة غير مكتملة'), findsOneWidget);
+    await tester.ensureVisible(preview);
+    await tester.pump();
+    // Asset loading runs outside the widget test's simulated clock.
+    await tester.runAsync(() async {
+      await tester.tap(preview);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
     await tester.pumpAndSettle();
-
-    final router = GoRouter.of(
-      tester.element(find.byType(DarJarSubpageHeader)),
-    );
-    router.pop();
+    expect(find.text('حفظ في وثائق الإقامة'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byType(CloseButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      await Future<void>.delayed(Duration.zero);
+    });
     await tester.pumpAndSettle();
     await tapText('استكمال المحضر');
     expect(find.text('اتفق الملاك على الإصلاح.'), findsOneWidget);
-    await tapText('حفظ ومعاينة المحضر');
-    expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
 
     await enter('إجمالي الملاك المشتركين', '٣٠');
     await enter('إجمالي الملاك الحاضرين والممثلين', '20');
@@ -338,7 +342,7 @@ void main() {
     await tapText('اختر الساعة');
     await tester.tap(find.text('حسنًا'));
     await tester.pumpAndSettle();
-    await tapText('حفظ ومعاينة المحضر');
+    await tapText('حفظ');
     expect(
       find.text('مجموع الأصوات يتجاوز عدد الحاضرين والممثلين.'),
       findsOneWidget,
@@ -346,41 +350,27 @@ void main() {
     expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
     await enter('عدد الموافقين', '17');
 
-    Future<void> saveAndClosePreview() async {
-      final save = find.text('حفظ ومعاينة المحضر');
-      await tester.ensureVisible(save);
-      // Asset loading runs outside the widget test's simulated clock.
-      await tester.runAsync(() async {
-        await tester.tap(save);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('حفظ في وثائق الإقامة'), findsOneWidget);
-      await tester.runAsync(() async {
-        await tester.tap(find.byType(CloseButton));
-        await tester.pump(const Duration(milliseconds: 300));
-        await Future<void>.delayed(Duration.zero);
-      });
-      await tester.pumpAndSettle();
-    }
-
-    await saveAndClosePreview();
+    await tapText('حفظ');
     expect(repository.current.minutes?.status, AssemblyMinutesStatus.completed);
     expect(repository.current.minutes?.totalOwners, 30);
     expect(repository.current.minutes?.chair, 'نادية العلوي');
     expect(repository.current.minutes?.secretary, 'أمين فرح');
     expect(repository.current.minutes?.deliberations.single.forVotes, 17);
-    router.pop();
-    await tester.pumpAndSettle();
     expect(find.text('معاينة المحضر'), findsOneWidget);
+    expect(find.text('جاهز للطباعة والإمضاء'), findsOneWidget);
     await tapText('تعديل المحضر');
     expect(find.text('أمين فرح'), findsOneWidget);
     await enter('كاتب المحضر', 'خالد فرح');
-    await saveAndClosePreview();
+    await tapText('حفظ');
     expect(repository.current.minutes?.status, AssemblyMinutesStatus.completed);
     expect(repository.current.minutes?.secretary, 'خالد فرح');
     expect(repository.current.minutes?.revision, 3);
+    await tapText('تعديل المحضر');
+    await enter('كاتب المحضر', '');
+    await tapText('حفظ');
+    expect(repository.current.minutes?.status, AssemblyMinutesStatus.draft);
+    expect(find.text('استكمال المحضر'), findsOneWidget);
+    expect(find.text('معاينة المحضر'), findsOneWidget);
   });
 }
 

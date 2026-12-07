@@ -519,48 +519,36 @@ class _AssemblyDetailsState extends ConsumerState<_AssemblyDetails> {
       title: copy.document(AssemblyDocumentKind.minutes),
       busy: _openingMinutes,
       actions: [
+        if (minutes != null)
+          ListTile(
+            enabled: !_openingMinutes,
+            leading: const Icon(Icons.description_outlined),
+            title: Text(copy.previewMinutes),
+            subtitle: Text(completed ? copy.minutesReady : copy.minutesDraft),
+            trailing: const Icon(Icons.picture_as_pdf_outlined),
+            onTap: _openingMinutes ? null : _previewMinutes,
+          ),
         ListTile(
           enabled: !_openingMinutes,
-          leading: Icon(
-            completed ? Icons.description_outlined : Icons.edit_note,
-          ),
+          leading: Icon(completed ? Icons.edit_outlined : Icons.edit_note),
           title: Text(
             completed
-                ? copy.previewMinutes
+                ? copy.editMinutes
                 : minutes == null
                 ? copy.prepareMinutes
                 : copy.resumeMinutes,
           ),
-          subtitle: Text(
-            completed
-                ? copy.minutesReady
-                : minutes == null
-                ? copy.prepareHint
-                : copy.draftSaved,
-          ),
-          trailing: Icon(
-            completed ? Icons.picture_as_pdf_outlined : Icons.navigate_next,
-          ),
-          onTap: _openingMinutes
-              ? null
-              : completed
-              ? _previewMinutes
-              : widget.onEditMinutes,
+          subtitle: minutes == null ? Text(copy.prepareHint) : null,
+          trailing: const Icon(Icons.navigate_next),
+          onTap: _openingMinutes ? null : widget.onEditMinutes,
         ),
-        if (completed)
-          ListTile(
-            enabled: !_openingMinutes,
-            leading: const Icon(Icons.edit_outlined),
-            title: Text(copy.editMinutes),
-            trailing: const Icon(Icons.navigate_next),
-            onTap: _openingMinutes ? null : widget.onEditMinutes,
-          ),
       ],
     );
   }
 
   Future<void> _previewMinutes() async {
-    if (_openingMinutes || !_canOpenMinutes()) return;
+    final minutes = widget.assembly.minutes;
+    if (minutes == null || _openingMinutes || !_canOpenMinutes()) return;
     setState(() => _openingMinutes = true);
     try {
       await showGeneralAssemblyMinutesPreview(
@@ -568,7 +556,7 @@ class _AssemblyDetailsState extends ConsumerState<_AssemblyDetails> {
         copy: widget.copy,
         residence: widget.residence,
         assembly: widget.assembly,
-        minutes: widget.assembly.minutes!,
+        minutes: minutes,
         canOpen: _canOpenMinutes,
       );
     } catch (_) {

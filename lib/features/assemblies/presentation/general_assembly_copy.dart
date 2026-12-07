@@ -153,14 +153,14 @@ extension AssemblyMinutesCopy on AssemblyCopy {
   );
   String get resumeMinutes =>
       t('استكمال المحضر', 'Continue minutes', 'ⴰⵙⵎⴷ ⵏ ⵓⵏⵇⵇⵉⵙ');
-  String get draftSaved =>
-      t('تم حفظ المسودة.', 'Draft saved.', 'ⵜⵜⵓⵃⵔⴰ ⵜⵎⵙⵉⵔⵉⵏⵜ.');
   String get previewMinutes =>
       t('معاينة المحضر', 'Preview minutes', 'ⴰⵙⵏⵉⵎⵍ ⵏ ⵓⵏⵇⵇⵉⵙ');
+  String get minutesDraft =>
+      t('مسودة غير مكتملة', 'Incomplete draft', 'ⵜⴰⵎⵙⵉⵔⵉⵏⵜ ⵓⵔ ⵜⴽⵎⵉⵍ');
   String get minutesReady => t(
-    'المحضر جاهز للطباعة والتوقيع.',
-    'The minutes are ready to print and sign.',
-    'ⵉⵡⵊⴷ ⵓⵏⵇⵇⵉⵙ ⵉ ⵓⵙⵉⴳⴳⵣ ⴷ ⵓⵣⵎⵎⴻⵎ.',
+    'جاهز للطباعة والإمضاء',
+    'Ready to print and sign',
+    'ⵉⵡⵊⴷ ⵉ ⵓⵙⵉⴳⴳⵣ ⴷ ⵓⵣⵎⵎⴻⵎ',
   );
   String get editMinutes => t('تعديل المحضر', 'Edit minutes', 'ⴰⵙⵏⴼⵍ ⵏ ⵓⵏⵇⵇⵉⵙ');
   String get meetingAttendance =>
@@ -247,11 +247,7 @@ extension AssemblyMinutesCopy on AssemblyCopy {
       t('تاريخ تحرير المحضر', 'Date of issue', 'ⴰⵣⵎⵣ ⵏ ⵜⵉⵔⵔⴰ');
   String get remarks =>
       t('ملاحظات ختامية', 'Closing remarks', 'ⵜⵉⵣⵎⵎⵉⵎⵉⵏ ⵜⵉⵏⴳⴳⵓⵔⴰ');
-  String get saveDraft => t('حفظ المسودة', 'Save draft', 'ⵃⵔⵓ ⵜⴰⵎⵙⵉⵔⵉⵏⵜ');
-  String get saveAndPreview =>
-      t('حفظ ومعاينة المحضر', 'Save and preview minutes', 'ⵃⵔⵓ ⴷ ⵙⵙⴽⵏ ⴰⵏⵇⵇⵉⵙ');
-  String get requiredField =>
-      t('هذا الحقل مطلوب.', 'This field is required.', 'ⵉⵇⵇⴰⵏ ⵓⵔⵜⵉ ⴰⴷ.');
+  String get saveMinutes => t('حفظ', 'Save', 'ⵃⵔⵓ');
   String get chooseTime => t('اختر الساعة', 'Choose a time', 'ⴼⵔⵏ ⵜⵉⵣⵉ');
   String get invalidNumber => t(
     'أدخل عددًا صحيحًا صالحًا.',
@@ -267,16 +263,6 @@ extension AssemblyMinutesCopy on AssemblyCopy {
     'مجموع الأصوات يتجاوز عدد الحاضرين والممثلين.',
     'The vote total exceeds attendance.',
     'ⵉⴳⴳⴰⵔ ⵓⵎⴹⴰⵏ ⵏ ⵢⵉⵙⵜⴰⵢⵏ ⵡⵉⵏ ⵢⵉⵍⵍⴰⵏ.',
-  );
-  String get meetingInFuture => t(
-    'يمكن إكمال المحضر بعد اختتام الاجتماع.',
-    'Complete the minutes after the meeting ends.',
-    'ⵙⵎⴷ ⴰⵏⵇⵇⵉⵙ ⴹⴼⴼⵉⵔ ⵓⵙⵎⴷ ⵏ ⵓⴳⵔⴰⵡ.',
-  );
-  String get invalidIssueDate => t(
-    'اختر تاريخًا من يوم اختتام الاجتماع إلى اليوم.',
-    'Choose a date between the meeting’s closing day and today.',
-    'ⴼⵔⵏ ⴰⵣⵎⵣ ⵣⴳ ⵡⴰⵙⵙ ⵏ ⵓⵙⵎⴷ ⴰⵔ ⵡⴰⵙⵙ ⴰⴷ.',
   );
   String get minutesChanged => t(
     'تغيّر الجمع العام أو المحضر أثناء التعديل. أعد فتح الصفحة قبل الحفظ.',

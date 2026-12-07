@@ -9,12 +9,12 @@ import 'package:darjar/features/assemblies/data/general_assembly_repository.dart
 import 'package:darjar/features/assemblies/domain/general_assembly.dart';
 import 'package:darjar/features/assemblies/domain/general_assembly_minutes.dart';
 import 'package:darjar/features/assemblies/presentation/general_assembly_copy.dart';
-import 'package:darjar/features/assemblies/presentation/general_assembly_documents.dart';
 import 'package:darjar/features/residence/data/residence_context_repository.dart';
 import 'package:darjar/features/residence/data/residence_members_repository.dart';
 import 'package:darjar/features/residence/presentation/moroccan_cities.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 class GeneralAssemblyMinutesForm extends ConsumerStatefulWidget {
   const GeneralAssemblyMinutesForm({
@@ -38,9 +38,8 @@ class GeneralAssemblyMinutesForm extends ConsumerStatefulWidget {
 class _GeneralAssemblyMinutesFormState
     extends ConsumerState<GeneralAssemblyMinutesForm> {
   final _form = GlobalKey<FormState>();
-  late final _assembly = widget.assembly;
-  late final _initial = _assembly.minutes;
-  late int _revision;
+  late final GeneralAssembly _assembly;
+  late final GeneralAssemblyMinutes? _initial;
 
   late var _meeting =
       _assembly.meetingDate(_initial?.meeting ?? AssemblyMeeting.first) == null
@@ -73,14 +72,14 @@ class _GeneralAssemblyMinutesFormState
   late final _items = _deliberationFields();
 
   bool _busy = false;
-  bool _completing = false;
   AssemblyCopy get copy => widget.copy;
 
   @override
   void initState() {
     super.initState();
     // Capture this revision before the watched assembly can refresh.
-    _revision = _initial?.revision ?? 0;
+    _assembly = widget.assembly;
+    _initial = _assembly.minutes;
   }
 
   List<_DeliberationFields> _deliberationFields() {
@@ -164,7 +163,7 @@ class _GeneralAssemblyMinutesFormState
                       scheduledMinute: _scheduled.hour * 60 + _scheduled.minute,
                       onChanged: (value) => _opening = value,
                     ),
-                    _countField(copy.ownersTotal, _owners, minForCompletion: 1),
+                    _countField(copy.ownersTotal, _owners),
                     _countField(
                       copy.attendanceTotal,
                       _attendance,
@@ -177,30 +176,14 @@ class _GeneralAssemblyMinutesFormState
                       copy.quorumValue,
                       (value) => setState(() => _quorum = value),
                     ),
-                    FormField<bool>(
-                      validator: (_) => _completing && !_confirmed
-                          ? copy.requiredField
-                          : null,
-                      builder: (field) => CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: _confirmed,
-                        title: Text(copy.confirmHeld),
-                        subtitle: field.errorText == null
-                            ? null
-                            : Text(
-                                field.errorText!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                        onChanged: _busy
-                            ? null
-                            : (value) {
-                                field.didChange(value);
-                                setState(() => _confirmed = value!);
-                              },
-                      ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _confirmed,
+                      title: Text(copy.confirmHeld),
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() => _confirmed = value!),
                     ),
                   ]),
                   const SizedBox(height: AppSpacing.large),
@@ -237,30 +220,18 @@ class _GeneralAssemblyMinutesFormState
                       _remarks,
                       GeneralAssemblyMinutes.maxRemarksLength,
                       multiline: true,
-                      required: false,
                     ),
                   ]),
                   const SizedBox(height: AppSpacing.large),
                   if (_busy) const LinearProgressIndicator(),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: AppSpacing.small,
-                    runSpacing: AppSpacing.small,
-                    children: [
-                      DarJarButton(
-                        label: copy.saveDraft,
-                        icon: Icons.save_outlined,
-                        expanded: compact,
-                        variant: DarJarButtonVariant.secondary,
-                        onPressed: _busy ? null : () => _save(complete: false),
-                      ),
-                      DarJarButton(
-                        label: copy.saveAndPreview,
-                        icon: Icons.picture_as_pdf_outlined,
-                        expanded: compact,
-                        onPressed: _busy ? null : () => _save(complete: true),
-                      ),
-                    ],
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: DarJarButton(
+                      label: copy.saveMinutes,
+                      icon: Icons.save_outlined,
+                      expanded: compact,
+                      onPressed: _busy ? null : _save,
+                    ),
                   ),
                 ],
               ),
@@ -338,8 +309,6 @@ class _GeneralAssemblyMinutesFormState
         ),
     ],
     onChanged: _busy ? null : onChanged,
-    validator: (value) =>
-        value == null && _completing ? copy.requiredField : null,
   );
 
   Widget _textField(
@@ -347,7 +316,6 @@ class _GeneralAssemblyMinutesFormState
     TextEditingController controller,
     int maxLength, {
     bool multiline = false,
-    bool required = true,
     Widget? suffix,
   }) => TextFormField(
     controller: controller,
@@ -361,9 +329,6 @@ class _GeneralAssemblyMinutesFormState
       counterText: multiline ? null : '',
       suffixIcon: suffix,
     ),
-    validator: (value) => required && _completing && value!.trim().isEmpty
-        ? copy.requiredField
-        : null,
   );
 
   Widget _personField(
@@ -400,7 +365,6 @@ class _GeneralAssemblyMinutesFormState
     String label,
     TextEditingController controller, {
     bool attendance = false,
-    int minForCompletion = 0,
     List<TextEditingController>? votes,
   }) => TextFormField(
     controller: controller,
@@ -410,11 +374,8 @@ class _GeneralAssemblyMinutesFormState
     decoration: InputDecoration(labelText: label, counterText: ''),
     validator: (value) {
       final count = _readCount(value!);
-      if (value.trim().isEmpty) {
-        if (_completing) return copy.requiredField;
-      } else if (count == null ||
-          !isAssemblyCount(count) ||
-          (_completing && count < minForCompletion)) {
+      if (value.trim().isNotEmpty &&
+          (count == null || !isAssemblyCount(count))) {
         return copy.invalidNumber;
       }
       final owners = _readCount(_owners.text);
@@ -448,17 +409,6 @@ class _GeneralAssemblyMinutesFormState
         ? copy.chooseTime
         : '${_timeOfDay(minute).format(context)}'
               '${closing && minute < _opening ? ' • ${copy.nextDay}' : ''}',
-    validator: () {
-      if (!closing || !_completing) return null;
-      if (_closing == null) return copy.requiredField;
-      final days = _closing! < _opening ? 1 : 0;
-      final end = assemblyDate(
-        _scheduled,
-      ).add(Duration(days: days, minutes: _closing!));
-      return end.isAfter(assemblyWallClock(DateTime.now()))
-          ? copy.meetingInFuture
-          : null;
-    },
     onTap: () async {
       final result = await showTimePicker(
         context: context,
@@ -473,16 +423,6 @@ class _GeneralAssemblyMinutesFormState
     label: copy.writtenOn,
     icon: Icons.event_outlined,
     text: DarJarDateFormat.yMMMd(_writtenOn, copy.locale),
-    validator: () {
-      if (!_completing || _closing == null) return null;
-      final day = assemblyDate(
-        _scheduled,
-      ).add(Duration(days: _closing! < _opening ? 1 : 0));
-      return _writtenOn.isBefore(day) ||
-              _writtenOn.isAfter(assemblyDate(DateTime.now()))
-          ? copy.invalidIssueDate
-          : null;
-    },
     onTap: () async {
       final picked = await showDatePicker(
         context: context,
@@ -504,22 +444,17 @@ class _GeneralAssemblyMinutesFormState
     required String label,
     required IconData icon,
     required String text,
-    required String? Function() validator,
     required VoidCallback onTap,
-  }) => FormField<void>(
-    validator: (_) => validator(),
-    builder: (field) => InkWell(
-      onTap: _busy ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          enabled: !_busy,
-          prefixIcon: Icon(icon),
-          errorText: field.errorText,
-        ),
-        child: Text(text),
+  }) => InkWell(
+    onTap: _busy ? null : onTap,
+    borderRadius: BorderRadius.circular(12),
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        enabled: !_busy,
+        prefixIcon: Icon(icon),
       ),
+      child: Text(text),
     ),
   );
 
@@ -529,9 +464,8 @@ class _GeneralAssemblyMinutesFormState
         residence?.canManageResidence == true;
   }
 
-  Future<void> _save({required bool complete}) async {
+  Future<void> _save() async {
     if (_busy || !_canManage) return;
-    _completing = complete;
     final errors = _form.currentState!.validateGranularly();
     if (errors.isNotEmpty) {
       final first = errors.first;
@@ -548,10 +482,7 @@ class _GeneralAssemblyMinutesFormState
     }
 
     final minutes = GeneralAssemblyMinutes(
-      revision: _revision + 1,
-      status: complete
-          ? AssemblyMinutesStatus.completed
-          : AssemblyMinutesStatus.draft,
+      revision: (_initial?.revision ?? 0) + 1,
       kind: _assembly.kind,
       meeting: _meeting,
       scheduledMeeting: _scheduled,
@@ -576,19 +507,11 @@ class _GeneralAssemblyMinutesFormState
       await ref
           .read(generalAssemblyRepositoryProvider)
           .saveMinutes(widget.residence.id, _assembly, minutes);
-      _revision = minutes.revision;
       if (!mounted || !_canManage) return;
-      if (complete) {
-        await showGeneralAssemblyMinutesPreview(
-          context: context,
-          copy: copy,
-          residence: widget.residence,
-          assembly: _assembly,
-          minutes: minutes,
-          canOpen: () => mounted && _canManage,
-        );
+      if (context.canPop()) {
+        context.pop();
       } else {
-        _message(copy.draftSaved);
+        context.go(widget.back);
       }
     } on AssemblyMinutesSaveFailure catch (failure) {
       _message(
